@@ -3,9 +3,9 @@
     <item>
         <shape android:shape="oval">
             <size
-                android:width="20dp"
-                android:height="20dp" />
-            <solid android:color="#FF2563EB" />
+                android:width="22dp"
+                android:height="22dp" />
+            <solid android:color="#FF4F46E5" />
             <stroke
                 android:width="3dp"
                 android:color="#FFFFFFFF" />

@@ -155,17 +155,50 @@ class VolumeControllerRobolectricTest {
 
         composeRule.onNodeWithText("Volume Controller").assertIsDisplayed()
         composeRule.onNodeWithTag("status_pill").assertIsDisplayed()
-        composeRule.onNodeWithTag("stream_row_media").assertIsDisplayed()
-        composeRule.onNodeWithTag("stream_row_ringtone").assertIsDisplayed()
-        composeRule.onNodeWithTag("stream_row_alarm").assertIsDisplayed()
-        composeRule.onNodeWithTag("stream_row_notification").assertIsDisplayed()
+        composeRule.onNodeWithTag("stream_row_media").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("stream_row_ringtone").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("stream_row_alarm").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("stream_row_notification").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("size_option_compact").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("size_option_standard").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("size_option_large").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("disclaimer_footer").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText(
+            "Disclaimer: This application provides software-based volume controls as an alternative to physical volume buttons. Certain features may vary depending on Android version and device manufacturer."
+        ).assertIsDisplayed()
 
-        composeRule.onNodeWithTag("quick_volume_up_button").performClick()
-        composeRule.onNodeWithTag("quick_volume_down_button").performClick()
-        composeRule.onNodeWithTag("quick_mute_button").performClick()
+        composeRule.onNodeWithTag("quick_volume_up_button").performScrollTo().performClick()
+        composeRule.onNodeWithTag("quick_volume_down_button").performScrollTo().performClick()
+        composeRule.onNodeWithTag("quick_mute_button").performScrollTo().performClick()
 
         assertTrue(upClicked)
         assertTrue(downClicked)
         assertTrue(muteClicked)
+    }
+
+    @Test
+    fun `bubble size options define extra compact small size`() {
+        assertEquals(38, BubbleSize.COMPACT.dp)
+        assertEquals(54, BubbleSize.STANDARD.dp)
+        assertEquals(68, BubbleSize.LARGE.dp)
+        assertTrue(BubbleSize.COMPACT.dp < BubbleSize.STANDARD.dp)
+        assertTrue(BubbleSize.STANDARD.dp < BubbleSize.LARGE.dp)
+    }
+
+    @Test
+    fun `animated splash screen displays app identity and completes`() {
+        var finished = false
+        composeRule.setContent {
+            VolumeControllerTheme {
+                com.example.ui.components.AnimatedSplashScreen(
+                    onFinished = { finished = true }
+                )
+            }
+        }
+        composeRule.onNodeWithTag("animated_splash_screen").assertIsDisplayed()
+        composeRule.onNodeWithText("Volume Controller").assertIsDisplayed()
+        composeRule.mainClock.advanceTimeBy(1200L)
+        composeRule.waitForIdle()
+        assertTrue(finished)
     }
 }

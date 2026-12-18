@@ -12,8 +12,18 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleOut
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -21,6 +31,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.ui.VolumeControllerApp
 import com.example.ui.VolumeViewModel
+import com.example.ui.components.AnimatedSplashScreen
 import com.example.ui.theme.VolumeControllerTheme
 
 class MainActivity : ComponentActivity() {
@@ -29,7 +40,7 @@ class MainActivity : ComponentActivity() {
 
     private val notificationPermissionLauncher =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) {
-            // Even if denied, the floating overlay service continues to work cleanly on Android 13+.
+            // Floating overlay service works cleanly even if notification permission is declined.
         }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -39,6 +50,7 @@ class MainActivity : ComponentActivity() {
         setContent {
             val state by viewModel.uiState.collectAsStateWithLifecycle()
             val lifecycleOwner = LocalLifecycleOwner.current
+            var showSplash by rememberSaveable { mutableStateOf(true) }
 
             DisposableEffect(lifecycleOwner) {
                 val observer = LifecycleEventObserver { _, event ->
@@ -51,35 +63,47 @@ class MainActivity : ComponentActivity() {
             }
 
             VolumeControllerTheme {
-                VolumeControllerApp(
-                    state = state,
-                    messages = viewModel.messages,
-                    onToggleFloating = { enable ->
-                        if (enable) {
-                            requestNotificationPermissionIfNeeded()
-                            val started = viewModel.setFloatingEnabled(true)
-                            if (!started && !Settings.canDrawOverlays(this)) {
-                                openOverlayPermissionSettings()
+                Box(modifier = Modifier.fillMaxSize()) {
+                    VolumeControllerApp(
+                        state = state,
+                        messages = viewModel.messages,
+                        onToggleFloating = { enable ->
+                            if (enable) {
+                                requestNotificationPermissionIfNeeded()
+                                val started = viewModel.setFloatingEnabled(true)
+                                if (!started && !Settings.canDrawOverlays(this@MainActivity)) {
+                                    openOverlayPermissionSettings()
+                                }
+                            } else {
+                                viewModel.setFloatingEnabled(false)
                             }
-                        } else {
-                            viewModel.setFloatingEnabled(false)
-                        }
-                    },
-                    onRequestOverlayPermission = {
-                        viewModel.markPendingOverlayPermission()
-                        openOverlayPermissionSettings()
-                    },
-                    onOpenDndSettings = { openDndPolicySettings() },
-                    onVolumeChange = viewModel::setStreamVolume,
-                    onStepMediaVolume = viewModel::stepMediaVolume,
-                    onToggleMute = viewModel::toggleMute,
-                    onBubbleSizeChange = viewModel::setBubbleSize,
-                    onIdleOpacityChange = viewModel::setIdleOpacity,
-                    onSnapToEdgeChange = viewModel::setSnapToEdge,
-                    onHapticChange = viewModel::setHapticFeedback,
-                    onResetPosition = viewModel::resetFloatingPosition,
-                    onDismissDndBanner = viewModel::dismissDndBanner
-                )
+                        },
+                        onRequestOverlayPermission = {
+                            viewModel.markPendingOverlayPermission()
+                            openOverlayPermissionSettings()
+                        },
+                        onOpenDndSettings = { openDndPolicySettings() },
+                        onVolumeChange = viewModel::setStreamVolume,
+                        onStepMediaVolume = viewModel::stepMediaVolume,
+                        onToggleMute = viewModel::toggleMute,
+                        onBubbleSizeChange = viewModel::setBubbleSize,
+                        onIdleOpacityChange = viewModel::setIdleOpacity,
+                        onSnapToEdgeChange = viewModel::setSnapToEdge,
+                        onHapticChange = viewModel::setHapticFeedback,
+                        onResetPosition = viewModel::resetFloatingPosition,
+                        onDismissDndBanner = viewModel::dismissDndBanner
+                    )
+
+                    AnimatedVisibility(
+                        visible = showSplash,
+                        exit = fadeOut(animationSpec = tween(260)) +
+                            scaleOut(targetScale = 1.04f, animationSpec = tween(260))
+                    ) {
+                        AnimatedSplashScreen(
+                            onFinished = { showSplash = false }
+                        )
+                    }
+                }
             }
         }
     }

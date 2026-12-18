@@ -283,7 +283,7 @@ class FloatingVolumeService : Service() {
             resources.displayMetrics
         ).roundToInt()
 
-    private fun bubbleViewSizePx(): Int = dp(currentSettings.bubbleSize.dp + 12)
+    private fun bubbleViewSizePx(): Int = dp(currentSettings.bubbleSize.dp)
 
     @SuppressLint("ClickableViewAccessibility")
     private fun showFloatingBubble() {
@@ -444,7 +444,8 @@ class FloatingVolumeService : Service() {
     private fun applyBubbleSize(sizeDp: Int) {
         val view = bubbleView ?: return
         val params = bubbleParams ?: return
-        val newPx = dp(sizeDp + 12)
+        val newPx = dp(sizeDp)
+        if (params.width == newPx && params.height == newPx) return
         params.width = newPx
         params.height = newPx
         clampBubbleWithinBounds()
@@ -813,11 +814,11 @@ class FloatingVolumeService : Service() {
             val muted = media?.isMuted == true
             chip.text = getString(if (muted) R.string.btn_unmute else R.string.btn_mute)
             chip.setTextColor(
-                Color.parseColor(if (muted) "#FFFFFFFF" else "#FF2563EB")
+                Color.parseColor(if (muted) "#FFFFFFFF" else "#FF4F46E5")
             )
             chip.background = GradientDrawable().apply {
                 cornerRadius = dp(999).toFloat()
-                setColor(Color.parseColor(if (muted) "#FFEF4444" else "#FFEFF6FF"))
+                setColor(Color.parseColor(if (muted) "#FFEF4444" else "#FFEEF2FF"))
             }
         }
 
@@ -832,7 +833,7 @@ class FloatingVolumeService : Service() {
             streamPercentTexts[stream]?.apply {
                 text = if (state.isMuted) "0%" else "${state.percent}%"
                 setTextColor(
-                    Color.parseColor(if (state.isMuted) "#FFEF4444" else "#FF2563EB")
+                    Color.parseColor(if (state.isMuted) "#FFEF4444" else "#FF4F46E5")
                 )
             }
             streamMuteButtons[stream]?.setColorFilter(

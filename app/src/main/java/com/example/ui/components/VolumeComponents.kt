@@ -3,6 +3,7 @@ package com.example.ui.components
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.expandVertically
@@ -11,6 +12,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -36,6 +38,7 @@ import androidx.compose.material.icons.rounded.Alarm
 import androidx.compose.material.icons.rounded.Call
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DoNotDisturbOn
+import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Layers
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Notifications
@@ -62,7 +65,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -70,24 +72,30 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.data.AudioStreamType
 import com.example.data.BubbleSize
 import com.example.data.OverlaySettings
 import com.example.data.StreamVolumeState
+import com.example.ui.theme.AccentCobalt
 import com.example.ui.theme.AccentIceBorder
 import com.example.ui.theme.AccentIceContainer
+import com.example.ui.theme.AccentIndigo
+import com.example.ui.theme.AccentViolet
 import com.example.ui.theme.InkMuted
 import com.example.ui.theme.JetBrainsMono
 import com.example.ui.theme.OutlineHairline
@@ -98,7 +106,67 @@ import com.example.ui.theme.StatusEmerald
 import com.example.ui.theme.StatusEmeraldBg
 import com.example.ui.theme.StatusMuteRed
 import com.example.ui.theme.StatusMuteRedBg
+import com.example.ui.theme.StreamAlarmBg
+import com.example.ui.theme.StreamAlarmTint
+import com.example.ui.theme.StreamMediaBg
+import com.example.ui.theme.StreamMediaTint
+import com.example.ui.theme.StreamNotifBg
+import com.example.ui.theme.StreamNotifTint
+import com.example.ui.theme.StreamRingBg
+import com.example.ui.theme.StreamRingTint
 import kotlin.math.roundToInt
+
+@Composable
+fun BrandHeader(
+    isActive: Boolean,
+    needsPermission: Boolean,
+    modifier: Modifier = Modifier
+) {
+    Row(
+        modifier = modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Surface(
+            modifier = Modifier.size(44.dp),
+            shape = RoundedCornerShape(14.dp),
+            shadowElevation = 3.dp,
+            color = AccentIndigo
+        ) {
+            Image(
+                painter = painterResource(id = R.drawable.volume_speaker_icon_clean),
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.clip(RoundedCornerShape(14.dp))
+            )
+        }
+
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(1.dp)
+        ) {
+            Text(
+                text = stringResource(R.string.app_name),
+                style = MaterialTheme.typography.titleLarge,
+                color = MaterialTheme.colorScheme.onBackground,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                text = stringResource(R.string.app_tagline),
+                style = MaterialTheme.typography.bodyMedium,
+                color = InkMuted,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+
+        StatusPill(
+            isActive = isActive,
+            needsPermission = needsPermission
+        )
+    }
+}
 
 @Composable
 fun StatusPill(
@@ -142,7 +210,7 @@ fun StatusPill(
         modifier = modifier.testTag("status_pill")
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+            modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
@@ -175,7 +243,6 @@ fun HeroFloatingControlCard(
     modifier: Modifier = Modifier
 ) {
     val haptics = LocalHapticFeedback.current
-    val primaryColor = MaterialTheme.colorScheme.primary
     val borderColor by animateColorAsState(
         targetValue = if (isFloatingActive) AccentIceBorder else OutlineHairline,
         label = "hero_border"
@@ -186,17 +253,24 @@ fun HeroFloatingControlCard(
         shape = MaterialTheme.shapes.large,
         color = MaterialTheme.colorScheme.surface,
         border = BorderStroke(1.dp, borderColor),
-        shadowElevation = if (isFloatingActive) 3.dp else 1.dp
+        shadowElevation = if (isFloatingActive) 4.dp else 1.dp
     ) {
         Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .background(
-                    Brush.verticalGradient(
+                    Brush.linearGradient(
                         colors = if (isFloatingActive) {
-                            listOf(AccentIceContainer.copy(alpha = 0.65f), MaterialTheme.colorScheme.surface)
+                            listOf(
+                                AccentIceContainer.copy(alpha = 0.85f),
+                                MaterialTheme.colorScheme.surface,
+                                StreamMediaBg.copy(alpha = 0.4f)
+                            )
                         } else {
-                            listOf(MaterialTheme.colorScheme.surface, MaterialTheme.colorScheme.surface)
+                            listOf(
+                                MaterialTheme.colorScheme.surface,
+                                MaterialTheme.colorScheme.surface
+                            )
                         }
                     )
                 )
@@ -210,7 +284,7 @@ fun HeroFloatingControlCard(
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(16.dp)
+                    horizontalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
                     FloatingMedallionPreview(
                         fraction = mediaFraction,
@@ -226,13 +300,21 @@ fun HeroFloatingControlCard(
 
                     Column(
                         modifier = Modifier.weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                        verticalArrangement = Arrangement.spacedBy(3.dp)
                     ) {
-                        Text(
-                            text = stringResource(R.string.floating_card_title),
-                            style = MaterialTheme.typography.titleMedium,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Text(
+                                text = stringResource(R.string.floating_card_title),
+                                style = MaterialTheme.typography.titleMedium,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f, fill = false)
+                            )
+                        }
                         Text(
                             text = when {
                                 !canDrawOverlays -> stringResource(R.string.floating_card_subtitle_perm)
@@ -253,7 +335,7 @@ fun HeroFloatingControlCard(
                             },
                             colors = SwitchDefaults.colors(
                                 checkedThumbColor = MaterialTheme.colorScheme.onPrimary,
-                                checkedTrackColor = primaryColor,
+                                checkedTrackColor = AccentIndigo,
                                 uncheckedThumbColor = MaterialTheme.colorScheme.surface,
                                 uncheckedTrackColor = MaterialTheme.colorScheme.outlineVariant
                             ),
@@ -267,28 +349,36 @@ fun HeroFloatingControlCard(
                     enter = fadeIn() + expandVertically(),
                     exit = fadeOut() + shrinkVertically()
                 ) {
-                    Button(
-                        onClick = onRequestOverlayPermission,
+                    Box(
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(50.dp)
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(
+                                Brush.horizontalGradient(
+                                    colors = listOf(AccentCobalt, AccentIndigo, AccentViolet)
+                                )
+                            )
+                            .clickable(onClick = onRequestOverlayPermission)
                             .testTag("grant_overlay_button"),
-                        shape = RoundedCornerShape(16.dp),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = primaryColor,
-                            contentColor = MaterialTheme.colorScheme.onPrimary
-                        )
+                        contentAlignment = Alignment.Center
                     ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Layers,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(
-                            text = stringResource(R.string.action_grant_overlay),
-                            style = MaterialTheme.typography.labelLarge
-                        )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Layers,
+                                contentDescription = null,
+                                tint = Color.White,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Text(
+                                text = stringResource(R.string.action_grant_overlay),
+                                style = MaterialTheme.typography.labelLarge,
+                                color = Color.White
+                            )
+                        }
                     }
                 }
 
@@ -309,9 +399,9 @@ fun HeroFloatingControlCard(
                         shape = RoundedCornerShape(16.dp),
                         colors = ButtonDefaults.buttonColors(
                             containerColor = if (isFloatingActive) {
-                                MaterialTheme.colorScheme.surfaceVariant
+                                MaterialTheme.colorScheme.surface
                             } else {
-                                primaryColor
+                                AccentIndigo
                             },
                             contentColor = if (isFloatingActive) {
                                 MaterialTheme.colorScheme.onSurface
@@ -319,6 +409,7 @@ fun HeroFloatingControlCard(
                                 MaterialTheme.colorScheme.onPrimary
                             }
                         ),
+                        border = if (isFloatingActive) BorderStroke(1.dp, OutlineHairline) else null,
                         elevation = ButtonDefaults.buttonElevation(defaultElevation = 0.dp)
                     ) {
                         Text(
@@ -349,21 +440,19 @@ private fun FloatingMedallionPreview(
         animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
         label = "preview_arc"
     )
-    val animatedDiameter by animateFloatAsState(
-        targetValue = when (bubbleSize) {
-            BubbleSize.COMPACT -> 52f
-            BubbleSize.STANDARD -> 58f
-            BubbleSize.LARGE -> 64f
-        },
-        animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+    // Shows true proportional jump between extra-compact Small (38dp), Medium (54dp), Large (68dp)
+    val animatedDiameter by animateDpAsState(
+        targetValue = bubbleSize.dp.dp,
+        animationSpec = spring(dampingRatio = 0.72f, stiffness = Spring.StiffnessMediumLow),
         label = "preview_size"
     )
-    val ringColor by animateColorAsState(
-        targetValue = if (isMuted) StatusMuteRed else MaterialTheme.colorScheme.primary,
+    val iconColor by animateColorAsState(
+        targetValue = if (isMuted) StatusMuteRed else AccentIndigo,
         label = "preview_ring_color"
     )
     val trackColor = MaterialTheme.colorScheme.outline
     val surfaceColor = MaterialTheme.colorScheme.surface
+    val alphaValue = if (isActive) 1f else idleOpacity.coerceAtLeast(0.65f)
 
     val iconVector = when {
         isMuted || fraction <= 0.001f -> Icons.AutoMirrored.Rounded.VolumeOff
@@ -373,24 +462,23 @@ private fun FloatingMedallionPreview(
 
     Box(
         modifier = Modifier
-            .size(68.dp)
+            .size(72.dp)
             .clip(CircleShape)
             .clickable(onClick = onClick)
-            .alpha(if (isActive) 1f else idleOpacity.coerceAtLeast(0.7f))
+            .graphicsLayer { alpha = alphaValue }
             .testTag("preview_floating_bubble"),
         contentAlignment = Alignment.Center
     ) {
-        val diameterDp: Dp = animatedDiameter.dp
         Surface(
-            modifier = Modifier.size(diameterDp),
+            modifier = Modifier.size(animatedDiameter),
             shape = CircleShape,
             color = surfaceColor,
-            shadowElevation = if (isActive) 6.dp else 2.dp,
+            shadowElevation = if (isActive) 7.dp else 2.dp,
             border = BorderStroke(1.dp, OutlineHairline)
         ) {
             Box(contentAlignment = Alignment.Center) {
-                Canvas(modifier = Modifier.size(diameterDp - 8.dp)) {
-                    val strokeWidth = 3.2.dp.toPx()
+                Canvas(modifier = Modifier.size(animatedDiameter - 4.dp)) {
+                    val strokeWidth = (size.minDimension * 0.082f).coerceIn(2.dp.toPx(), 3.4.dp.toPx())
                     val diameter = size.minDimension - strokeWidth
                     val topLeft = Offset(strokeWidth / 2f, strokeWidth / 2f)
                     val arcSize = Size(diameter, diameter)
@@ -405,7 +493,7 @@ private fun FloatingMedallionPreview(
                     )
                     if (isMuted) {
                         drawArc(
-                            color = ringColor.copy(alpha = 0.28f),
+                            color = StatusMuteRed.copy(alpha = 0.28f),
                             startAngle = -90f,
                             sweepAngle = 360f,
                             useCenter = false,
@@ -415,7 +503,9 @@ private fun FloatingMedallionPreview(
                         )
                     } else if (animatedFraction > 0.001f) {
                         drawArc(
-                            color = ringColor,
+                            brush = Brush.sweepGradient(
+                                colors = listOf(AccentCobalt, AccentIndigo, AccentViolet, AccentCobalt)
+                            ),
                             startAngle = -90f,
                             sweepAngle = 360f * animatedFraction,
                             useCenter = false,
@@ -428,8 +518,8 @@ private fun FloatingMedallionPreview(
                 Icon(
                     imageVector = iconVector,
                     contentDescription = stringResource(R.string.overlay_cd_floating_button),
-                    tint = ringColor,
-                    modifier = Modifier.size(24.dp)
+                    tint = iconColor,
+                    modifier = Modifier.size((animatedDiameter * 0.42f).coerceAtLeast(16.dp))
                 )
             }
         }
@@ -473,7 +563,7 @@ fun QuickControlsBar(
         label = "mute_btn_bg"
     )
     val muteFg by animateColorAsState(
-        targetValue = if (isMuted) Color.White else MaterialTheme.colorScheme.primary,
+        targetValue = if (isMuted) Color.White else AccentIndigo,
         label = "mute_btn_fg"
     )
 
@@ -487,7 +577,7 @@ fun QuickControlsBar(
                 Text(
                     text = if (isMuted) "0%" else "$mediaPercent%",
                     style = MaterialTheme.typography.labelSmall.copy(fontFamily = JetBrainsMono),
-                    color = if (isMuted) StatusMuteRed else MaterialTheme.colorScheme.primary,
+                    color = if (isMuted) StatusMuteRed else AccentIndigo,
                     modifier = Modifier.testTag("media_quick_percent")
                 )
             }
@@ -523,7 +613,7 @@ fun QuickControlsBar(
                     onToggleMute()
                 },
                 modifier = Modifier
-                    .weight(1.15f)
+                    .weight(1.18f)
                     .testTag("quick_mute_button")
             )
 
@@ -560,7 +650,7 @@ private fun QuickActionButton(
         shape = RoundedCornerShape(20.dp),
         color = containerColor,
         border = BorderStroke(1.dp, borderColor),
-        shadowElevation = 0.5.dp,
+        shadowElevation = 0.8.dp,
         onClick = onClick
     ) {
         Column(
@@ -634,18 +724,19 @@ private fun StreamSliderRow(
     onToggleMute: () -> Unit
 ) {
     val haptics = LocalHapticFeedback.current
-    val baseIcon = when (state.type) {
-        AudioStreamType.MEDIA -> Icons.Rounded.MusicNote
-        AudioStreamType.RINGTONE -> Icons.Rounded.Call
-        AudioStreamType.ALARM -> Icons.Rounded.Alarm
-        AudioStreamType.NOTIFICATION -> Icons.Rounded.Notifications
+    val (baseIcon, activeTint, activeBg) = when (state.type) {
+        AudioStreamType.MEDIA -> Triple(Icons.Rounded.MusicNote, StreamMediaTint, StreamMediaBg)
+        AudioStreamType.RINGTONE -> Triple(Icons.Rounded.Call, StreamRingTint, StreamRingBg)
+        AudioStreamType.ALARM -> Triple(Icons.Rounded.Alarm, StreamAlarmTint, StreamAlarmBg)
+        AudioStreamType.NOTIFICATION -> Triple(Icons.Rounded.Notifications, StreamNotifTint, StreamNotifBg)
     }
+
     val iconBg by animateColorAsState(
-        targetValue = if (state.isMuted) StatusMuteRedBg else AccentIceContainer,
+        targetValue = if (state.isMuted) StatusMuteRedBg else activeBg,
         label = "stream_icon_bg"
     )
     val iconTint by animateColorAsState(
-        targetValue = if (state.isMuted) StatusMuteRed else MaterialTheme.colorScheme.primary,
+        targetValue = if (state.isMuted) StatusMuteRed else activeTint,
         label = "stream_icon_tint"
     )
     val streamLabel = stringResource(state.type.labelRes)
@@ -708,7 +799,7 @@ private fun StreamSliderRow(
 
             Surface(
                 shape = RoundedCornerShape(10.dp),
-                color = if (state.isMuted) StatusMuteRedBg else MaterialTheme.colorScheme.surfaceVariant
+                color = if (state.isMuted) StatusMuteRedBg else activeBg
             ) {
                 Text(
                     text = if (state.isMuted) "0%" else "${state.percent}%",
@@ -716,7 +807,7 @@ private fun StreamSliderRow(
                         fontFamily = JetBrainsMono,
                         fontWeight = FontWeight.Bold
                     ),
-                    color = if (state.isMuted) StatusMuteRed else MaterialTheme.colorScheme.onSurface,
+                    color = if (state.isMuted) StatusMuteRed else activeTint,
                     modifier = Modifier
                         .padding(horizontal = 10.dp, vertical = 5.dp)
                         .testTag("percent_stream_${state.type.name.lowercase()}")
@@ -734,8 +825,8 @@ private fun StreamSliderRow(
             },
             valueRange = sliderMin..sliderMax,
             colors = SliderDefaults.colors(
-                thumbColor = if (state.isMuted) StatusMuteRed else MaterialTheme.colorScheme.primary,
-                activeTrackColor = if (state.isMuted) StatusMuteRed.copy(alpha = 0.45f) else MaterialTheme.colorScheme.primary,
+                thumbColor = if (state.isMuted) StatusMuteRed else activeTint,
+                activeTrackColor = if (state.isMuted) StatusMuteRed.copy(alpha = 0.45f) else activeTint,
                 inactiveTrackColor = MaterialTheme.colorScheme.outline
             ),
             modifier = Modifier
@@ -844,7 +935,17 @@ fun ButtonCustomizationCard(
         modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        SectionHeader(title = stringResource(R.string.section_button_style))
+        SectionHeader(
+            title = stringResource(R.string.section_button_style),
+            trailing = {
+                Text(
+                    text = "${settings.bubbleSize.dp} dp",
+                    style = MaterialTheme.typography.labelSmall.copy(fontFamily = JetBrainsMono),
+                    color = AccentIndigo,
+                    modifier = Modifier.testTag("selected_bubble_size_dp")
+                )
+            }
+        )
 
         Surface(
             modifier = Modifier.fillMaxWidth(),
@@ -859,7 +960,7 @@ fun ButtonCustomizationCard(
                     .padding(18.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
-                // Size selector
+                // Size selector with visual circle scale + hint text
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
                         text = stringResource(R.string.setting_size),
@@ -869,7 +970,7 @@ fun ButtonCustomizationCard(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(14.dp))
+                            .background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(16.dp))
                             .padding(4.dp),
                         horizontalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
@@ -880,24 +981,60 @@ fun ButtonCustomizationCard(
                                 label = "size_chip_bg"
                             )
                             val fg by animateColorAsState(
-                                targetValue = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                targetValue = if (selected) AccentIndigo else MaterialTheme.colorScheme.onSurfaceVariant,
                                 label = "size_chip_fg"
                             )
+                            val dotSize = when (sizeOption) {
+                                BubbleSize.COMPACT -> 10.dp
+                                BubbleSize.STANDARD -> 14.dp
+                                BubbleSize.LARGE -> 18.dp
+                            }
                             Surface(
                                 modifier = Modifier
                                     .weight(1f)
-                                    .height(48.dp)
+                                    .height(60.dp)
                                     .testTag("size_option_${sizeOption.prefValue}"),
-                                shape = RoundedCornerShape(11.dp),
+                                shape = RoundedCornerShape(12.dp),
                                 color = bg,
+                                border = if (selected) BorderStroke(1.dp, AccentIceBorder) else null,
                                 shadowElevation = if (selected) 1.dp else 0.dp,
                                 onClick = { onBubbleSizeChange(sizeOption) }
                             ) {
-                                Box(contentAlignment = Alignment.Center) {
+                                Column(
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.Center
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .height(20.dp),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(dotSize)
+                                                .background(
+                                                    color = fg.copy(alpha = if (selected) 0.2f else 0.14f),
+                                                    shape = CircleShape
+                                                ),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(dotSize * 0.5f)
+                                                    .background(fg, CircleShape)
+                                            )
+                                        }
+                                    }
                                     Text(
                                         text = stringResource(sizeOption.labelRes),
                                         style = MaterialTheme.typography.labelLarge,
                                         color = fg
+                                    )
+                                    Text(
+                                        text = stringResource(sizeOption.hintRes),
+                                        style = MaterialTheme.typography.bodyMedium.copy(fontSize = 10.sp),
+                                        color = InkMuted,
+                                        maxLines = 1
                                     )
                                 }
                             }
@@ -920,7 +1057,7 @@ fun ButtonCustomizationCard(
                         Text(
                             text = "${(settings.idleOpacity * 100f).roundToInt()}%",
                             style = MaterialTheme.typography.labelSmall.copy(fontFamily = JetBrainsMono),
-                            color = MaterialTheme.colorScheme.primary
+                            color = AccentIndigo
                         )
                     }
                     Slider(
@@ -928,8 +1065,8 @@ fun ButtonCustomizationCard(
                         onValueChange = onIdleOpacityChange,
                         valueRange = 0.45f..1.0f,
                         colors = SliderDefaults.colors(
-                            thumbColor = MaterialTheme.colorScheme.primary,
-                            activeTrackColor = MaterialTheme.colorScheme.primary,
+                            thumbColor = AccentIndigo,
+                            activeTrackColor = AccentIndigo,
                             inactiveTrackColor = MaterialTheme.colorScheme.outline
                         ),
                         modifier = Modifier
@@ -940,7 +1077,6 @@ fun ButtonCustomizationCard(
 
                 HorizontalDivider(color = OutlineHairline)
 
-                // Toggle rows
                 SettingToggleRow(
                     title = stringResource(R.string.setting_snap_edge),
                     subtitle = stringResource(R.string.setting_snap_edge_desc),
@@ -962,7 +1098,6 @@ fun ButtonCustomizationCard(
 
                 HorizontalDivider(color = OutlineHairline)
 
-                // Saved position + reset
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
@@ -1053,7 +1188,7 @@ private fun SettingToggleRow(
             onCheckedChange = onCheckedChange,
             colors = SwitchDefaults.colors(
                 checkedThumbColor = MaterialTheme.colorScheme.onPrimary,
-                checkedTrackColor = MaterialTheme.colorScheme.primary,
+                checkedTrackColor = AccentIndigo,
                 uncheckedThumbColor = MaterialTheme.colorScheme.surface,
                 uncheckedTrackColor = MaterialTheme.colorScheme.outlineVariant
             ),
@@ -1067,7 +1202,7 @@ fun OfflinePrivacyCard(modifier: Modifier = Modifier) {
     Surface(
         modifier = modifier.fillMaxWidth(),
         shape = MaterialTheme.shapes.medium,
-        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f),
+        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.72f),
         border = BorderStroke(1.dp, OutlineHairline)
     ) {
         Row(
@@ -1101,5 +1236,34 @@ fun OfflinePrivacyCard(modifier: Modifier = Modifier) {
                 )
             }
         }
+    }
+}
+
+@Composable
+fun AppDisclaimerFooter(modifier: Modifier = Modifier) {
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = 6.dp, vertical = 4.dp)
+            .testTag("disclaimer_footer"),
+        verticalAlignment = Alignment.Top,
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Icon(
+            imageVector = Icons.Rounded.Info,
+            contentDescription = null,
+            tint = InkMuted.copy(alpha = 0.75f),
+            modifier = Modifier
+                .padding(top = 2.dp)
+                .size(14.dp)
+        )
+        Text(
+            text = stringResource(R.string.disclaimer_text),
+            style = MaterialTheme.typography.bodyMedium.copy(
+                fontSize = 11.5.sp,
+                lineHeight = 16.sp
+            ),
+            color = InkMuted.copy(alpha = 0.88f)
+        )
     }
 }

@@ -40,10 +40,15 @@ enum class AudioStreamType(
     }
 }
 
-enum class BubbleSize(val dp: Int, val prefValue: String, @StringRes val labelRes: Int) {
-    COMPACT(dp = 48, prefValue = "compact", labelRes = R.string.size_compact),
-    STANDARD(dp = 56, prefValue = "standard", labelRes = R.string.size_standard),
-    LARGE(dp = 64, prefValue = "large", labelRes = R.string.size_large);
+enum class BubbleSize(
+    val dp: Int,
+    val prefValue: String,
+    @StringRes val labelRes: Int,
+    @StringRes val hintRes: Int
+) {
+    COMPACT(dp = 38, prefValue = "compact", labelRes = R.string.size_compact, hintRes = R.string.size_compact_hint),
+    STANDARD(dp = 54, prefValue = "standard", labelRes = R.string.size_standard, hintRes = R.string.size_standard_hint),
+    LARGE(dp = 68, prefValue = "large", labelRes = R.string.size_large, hintRes = R.string.size_large_hint);
 
     companion object {
         fun fromPrefValue(value: String?): BubbleSize =

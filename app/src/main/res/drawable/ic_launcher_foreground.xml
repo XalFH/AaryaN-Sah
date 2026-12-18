@@ -3,6 +3,6 @@
     <item
         android:width="66dp"
         android:height="66dp"
-        android:drawable="@drawable/volume_controller_icon_1797616762921"
+        android:drawable="@drawable/volume_speaker_icon_clean"
         android:gravity="center" />
 </layer-list>

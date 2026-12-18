@@ -8,11 +8,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.unit.dp
 
 private val VolumeLightColorScheme = lightColorScheme(
-    primary = AccentCobalt,
+    primary = AccentIndigo,
     onPrimary = SurfacePureWhite,
     primaryContainer = AccentIceContainer,
     onPrimaryContainer = AccentCobaltDark,
-    secondary = InkObsidian,
+    secondary = AccentCobalt,
     onSecondary = SurfacePureWhite,
     secondaryContainer = SurfaceMutedChip,
     onSecondaryContainer = InkObsidian,

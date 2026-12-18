@@ -4,7 +4,7 @@
         android:gravity="center_vertical"
         android:height="8dp">
         <shape android:shape="rectangle">
-            <solid android:color="#FFE8EDF5" />
+            <solid android:color="#FFEAEEF8" />
             <corners android:radius="999dp" />
         </shape>
     </item>
@@ -13,7 +13,11 @@
         android:height="8dp">
         <clip>
             <shape android:shape="rectangle">
-                <solid android:color="#FF2563EB" />
+                <gradient
+                    android:angle="0"
+                    android:startColor="#FF2563EB"
+                    android:endColor="#FF6366F1"
+                    android:type="linear" />
                 <corners android:radius="999dp" />
             </shape>
         </clip>

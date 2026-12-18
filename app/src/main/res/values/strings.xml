@@ -58,6 +58,11 @@
     <string name="size_compact">Small</string>
     <string name="size_standard">Medium</string>
     <string name="size_large">Large</string>
+    <string name="size_compact_hint">Compact</string>
+    <string name="size_standard_hint">Balanced</string>
+    <string name="size_large_hint">Easy Tap</string>
+    <string name="splash_subtitle">Smart floating audio control</string>
+    <string name="disclaimer_text">Disclaimer: This application provides software-based volume controls as an alternative to physical volume buttons. Certain features may vary depending on Android version and device manufacturer.</string>
 
     <string name="setting_opacity">Idle Opacity</string>
     <string name="setting_snap_edge">Snap to screen edge</string>
