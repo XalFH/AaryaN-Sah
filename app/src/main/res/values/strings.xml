@@ -1,0 +1,84 @@
+<resources>
+    <string name="app_name">Volume Controller</string>
+    <string name="app_tagline">Floating quick-access audio mixer</string>
+
+    <!-- Floating service & notification -->
+    <string name="notif_channel_name">Floating Button Service</string>
+    <string name="notif_channel_desc">Keeps the floating volume button available over other apps</string>
+    <string name="notif_title">Volume Controller is active</string>
+    <string name="notif_text">Tap the floating speaker button to adjust volume</string>
+    <string name="notif_action_open">Open App</string>
+    <string name="notif_action_stop">Turn Off</string>
+
+    <!-- Floating overlay -->
+    <string name="overlay_panel_title">Volume</string>
+    <string name="overlay_cd_floating_button">Floating volume button</string>
+    <string name="overlay_cd_close_panel">Close volume panel</string>
+    <string name="overlay_cd_volume_down">Decrease media volume</string>
+    <string name="overlay_cd_volume_up">Increase media volume</string>
+    <string name="overlay_cd_mute_toggle">Toggle mute</string>
+    <string name="overlay_dnd_required">Allow Do Not Disturb access to mute ringtone</string>
+
+    <!-- Stream labels -->
+    <string name="stream_media">Media</string>
+    <string name="stream_ringtone">Ringtone</string>
+    <string name="stream_alarm">Alarm</string>
+    <string name="stream_notification">Notification</string>
+    <string name="stream_media_desc">Music, videos, games</string>
+    <string name="stream_ringtone_desc">Incoming phone calls</string>
+    <string name="stream_alarm_desc">Clocks and timers</string>
+    <string name="stream_notification_desc">Messages and app alerts</string>
+
+    <!-- Main screen -->
+    <string name="status_active">Floating On</string>
+    <string name="status_inactive">Floating Off</string>
+    <string name="status_permission_needed">Setup Needed</string>
+
+    <string name="floating_card_title">Floating Speaker Button</string>
+    <string name="floating_card_subtitle_on">Drag anywhere on screen. Tap to open the volume panel.</string>
+    <string name="floating_card_subtitle_off">Turn on to keep a quick volume button over any app.</string>
+    <string name="floating_card_subtitle_perm">Allow display over other apps to show the floating button.</string>
+    <string name="action_grant_overlay">Allow Overlay Access</string>
+    <string name="action_enable_floating">Enable Button</string>
+    <string name="action_disable_floating">Disable Button</string>
+    <string name="action_open_dnd_settings">Open Settings</string>
+    <string name="action_reset_position">Reset Position</string>
+
+    <string name="section_quick_controls">Quick Controls</string>
+    <string name="section_volume_mixer">Volume Mixer</string>
+    <string name="section_button_style">Floating Button</string>
+    <string name="section_privacy_note">Offline &amp; Private</string>
+
+    <string name="btn_volume_down">Down</string>
+    <string name="btn_volume_up">Up</string>
+    <string name="btn_mute">Mute</string>
+    <string name="btn_unmute">Unmute</string>
+
+    <string name="setting_size">Button Size</string>
+    <string name="size_compact">Small</string>
+    <string name="size_standard">Medium</string>
+    <string name="size_large">Large</string>
+
+    <string name="setting_opacity">Idle Opacity</string>
+    <string name="setting_snap_edge">Snap to screen edge</string>
+    <string name="setting_snap_edge_desc">Smoothly tuck the button along the nearest side</string>
+    <string name="setting_haptics">Haptic feedback</string>
+    <string name="setting_haptics_desc">Gentle vibration on volume taps and mute</string>
+    <string name="setting_position_saved">Saved position: %1$d, %2$d px</string>
+    <string name="setting_position_default">Default right edge position</string>
+
+    <string name="dnd_banner_title">Do Not Disturb restricts mute</string>
+    <string name="dnd_banner_desc">Grant access in system settings to mute Ringtone and Notification channels.</string>
+
+    <string name="privacy_body">No login, no ads, and no internet access. Volume Controller stays lightweight and changes only your device audio levels.</string>
+
+    <string name="msg_floating_enabled">Floating speaker button enabled</string>
+    <string name="msg_floating_disabled">Floating speaker button disabled</string>
+    <string name="msg_position_reset">Floating button position reset</string>
+    <string name="msg_muted_all">Media audio muted</string>
+    <string name="msg_unmuted_all">Media audio restored</string>
+    <string name="msg_dnd_blocked">System Do Not Disturb blocked muting this channel</string>
+    <string name="msg_overlay_denied">Overlay permission is required for the floating button</string>
+    <string name="msg_ringer_vibrate">Phone is set to Vibrate mode</string>
+    <string name="msg_ringer_silent">Phone is set to Silent mode</string>
+</resources>

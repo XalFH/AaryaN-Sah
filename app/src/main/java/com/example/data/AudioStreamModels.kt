@@ -1,0 +1,87 @@
+package com.example.data
+
+import androidx.annotation.StringRes
+import com.example.R
+
+enum class AudioStreamType(
+    val streamConstant: Int,
+    @StringRes val labelRes: Int,
+    @StringRes val descriptionRes: Int,
+    val prefKeyLastNonZero: String
+) {
+    MEDIA(
+        streamConstant = android.media.AudioManager.STREAM_MUSIC,
+        labelRes = R.string.stream_media,
+        descriptionRes = R.string.stream_media_desc,
+        prefKeyLastNonZero = "last_non_zero_media"
+    ),
+    RINGTONE(
+        streamConstant = android.media.AudioManager.STREAM_RING,
+        labelRes = R.string.stream_ringtone,
+        descriptionRes = R.string.stream_ringtone_desc,
+        prefKeyLastNonZero = "last_non_zero_ringtone"
+    ),
+    ALARM(
+        streamConstant = android.media.AudioManager.STREAM_ALARM,
+        labelRes = R.string.stream_alarm,
+        descriptionRes = R.string.stream_alarm_desc,
+        prefKeyLastNonZero = "last_non_zero_alarm"
+    ),
+    NOTIFICATION(
+        streamConstant = android.media.AudioManager.STREAM_NOTIFICATION,
+        labelRes = R.string.stream_notification,
+        descriptionRes = R.string.stream_notification_desc,
+        prefKeyLastNonZero = "last_non_zero_notification"
+    );
+
+    companion object {
+        fun fromStreamConstant(constant: Int): AudioStreamType? =
+            entries.firstOrNull { it.streamConstant == constant }
+    }
+}
+
+enum class BubbleSize(val dp: Int, val prefValue: String, @StringRes val labelRes: Int) {
+    COMPACT(dp = 48, prefValue = "compact", labelRes = R.string.size_compact),
+    STANDARD(dp = 56, prefValue = "standard", labelRes = R.string.size_standard),
+    LARGE(dp = 64, prefValue = "large", labelRes = R.string.size_large);
+
+    companion object {
+        fun fromPrefValue(value: String?): BubbleSize =
+            entries.firstOrNull { it.prefValue == value } ?: STANDARD
+    }
+}
+
+data class StreamVolumeState(
+    val type: AudioStreamType,
+    val current: Int,
+    val min: Int,
+    val max: Int,
+    val isMuted: Boolean,
+    val isDndRestricted: Boolean = false
+) {
+    val fraction: Float
+        get() {
+            val range = (max - min).coerceAtLeast(1)
+            return ((current - min).toFloat() / range.toFloat()).coerceIn(0f, 1f)
+        }
+
+    val percent: Int
+        get() = (fraction * 100f).toInt().coerceIn(0, 100)
+}
+
+data class OverlaySettings(
+    val isEnabled: Boolean = false,
+    val posX: Int = UNSET_POSITION,
+    val posY: Int = UNSET_POSITION,
+    val bubbleSize: BubbleSize = BubbleSize.STANDARD,
+    val idleOpacity: Float = 0.85f,
+    val snapToEdge: Boolean = true,
+    val hapticFeedback: Boolean = true
+) {
+    val hasCustomPosition: Boolean
+        get() = posX != UNSET_POSITION && posY != UNSET_POSITION
+
+    companion object {
+        const val UNSET_POSITION = -1
+    }
+}
