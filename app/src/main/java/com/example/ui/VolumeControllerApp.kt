@@ -52,6 +52,7 @@ fun VolumeControllerApp(
     onRequestOverlayPermission: () -> Unit,
     onOpenDndSettings: () -> Unit,
     onVolumeChange: (AudioStreamType, Int) -> Unit,
+    onVolumeFinished: ((AudioStreamType, Int) -> Unit)? = null,
     onStepMediaVolume: (Int) -> Unit,
     onToggleMute: (AudioStreamType) -> Unit,
     onBubbleSizeChange: (BubbleSize) -> Unit,
@@ -180,6 +181,7 @@ fun VolumeControllerApp(
                                 streams = state.streams,
                                 reduceAnimations = state.settings.batterySaverEnabled,
                                 onVolumeChange = onVolumeChange,
+                                onVolumeFinished = onVolumeFinished,
                                 onToggleMute = onToggleMute
                             )
                             OfflinePrivacyCard()
@@ -212,6 +214,7 @@ fun VolumeControllerApp(
                         streams = state.streams,
                         reduceAnimations = state.settings.batterySaverEnabled,
                         onVolumeChange = onVolumeChange,
+                        onVolumeFinished = onVolumeFinished,
                         onToggleMute = onToggleMute
                     )
 

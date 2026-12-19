@@ -83,7 +83,12 @@ class MainActivity : ComponentActivity() {
                             openOverlayPermissionSettings()
                         },
                         onOpenDndSettings = { openDndPolicySettings() },
-                        onVolumeChange = viewModel::setStreamVolume,
+                        onVolumeChange = { stream, value ->
+                            viewModel.setStreamVolume(stream, value, flushImmediately = false)
+                        },
+                        onVolumeFinished = { stream, value ->
+                            viewModel.setStreamVolume(stream, value, flushImmediately = true)
+                        },
                         onStepMediaVolume = viewModel::stepMediaVolume,
                         onToggleMute = viewModel::toggleMute,
                         onBubbleSizeChange = viewModel::setBubbleSize,

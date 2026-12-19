@@ -17,6 +17,7 @@ import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.os.Build
 import android.os.Handler
+import android.os.HandlerThread
 import android.os.IBinder
 import android.os.Looper
 import android.os.VibrationEffect
@@ -72,13 +73,15 @@ import kotlin.math.roundToInt
  * Foreground overlay service providing:
  * - Ultra-smooth hardware-accelerated draggable floating speaker button (32dp-80dp, 0-100% opacity)
  * - Genuine Battery Saver Mode (10% opacity, skips Settings.System ContentObserver, disables extra animations/haptics)
- * - Translucent frosted-glass popup volume panel with separate Panel Opacity control and Android 12+ blur-behind
+ * - Translucent frosted-glass popup volume panel with background HandlerThread AudioManager IPC (no slider lag/flicker)
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class FloatingVolumeService : Service() {
 
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val mainHandler = Handler(Looper.getMainLooper())
+    private lateinit var ipcThread: HandlerThread
+    private lateinit var ipcHandler: Handler
 
     private lateinit var windowManager: WindowManager
     private lateinit var preferences: VolumePreferences
@@ -91,6 +94,7 @@ class FloatingVolumeService : Service() {
     private var panelCard: LinearLayout? = null
     private var panelParams: WindowManager.LayoutParams? = null
     private var isPanelVisible = false
+    private var isPanelAnimating = false
 
     private var snapAnimator: ValueAnimator? = null
     private var currentSettings: OverlaySettings = OverlaySettings()
@@ -101,7 +105,9 @@ class FloatingVolumeService : Service() {
     private val streamPercentTexts = mutableMapOf<AudioStreamType, TextView>()
     private val streamLabelTexts = mutableMapOf<AudioStreamType, TextView>()
     private val streamMuteButtons = mutableMapOf<AudioStreamType, ImageButton>()
-    private val streamPercentPills = mutableMapOf<AudioStreamType, TextView>()
+    private val streamLastTouchMs = mutableMapOf<AudioStreamType, Long>()
+    private val pendingPanelWrites = mutableMapOf<AudioStreamType, Runnable>()
+
     private var panelTitleText: TextView? = null
     private var panelCloseBtn: ImageButton? = null
     private var quickDownBtn: FrameLayout? = null
@@ -132,6 +138,9 @@ class FloatingVolumeService : Service() {
         preferences = VolumePreferences.getInstance(this)
         volumeController = VolumeController(this, preferences)
         currentSettings = preferences.settings.value
+
+        ipcThread = HandlerThread("FoxxyVolumeIPC").apply { start() }
+        ipcHandler = Handler(ipcThread.looper)
 
         createNotificationChannel()
         startForegroundSafe()
@@ -178,14 +187,35 @@ class FloatingVolumeService : Service() {
         super.onDestroy()
         _isRunning.value = false
         mainHandler.removeCallbacks(idleDimRunnable)
+        pendingPanelWrites.values.forEach { ipcHandler.removeCallbacks(it) }
+        pendingPanelWrites.clear()
         snapAnimator?.cancel()
         hidePanel(immediate = true)
         removeFloatingBubble()
+        ipcThread.quitSafely()
         serviceScope.cancel()
     }
 
+    private fun enqueueStreamVolumeWrite(stream: AudioStreamType, targetVolume: Int, immediate: Boolean = false) {
+        streamLastTouchMs[stream] = System.currentTimeMillis()
+        pendingPanelWrites.remove(stream)?.let { ipcHandler.removeCallbacks(it) }
+        val writeRunnable = Runnable {
+            val result = volumeController.setStreamVolume(stream, targetVolume)
+            if (result is VolumeActionResult.DndRestricted) {
+                mainHandler.post {
+                    Toast.makeText(this, R.string.overlay_dnd_required, Toast.LENGTH_SHORT).show()
+                }
+            }
+        }
+        pendingPanelWrites[stream] = writeRunnable
+        if (immediate) {
+            ipcHandler.post(writeRunnable)
+        } else {
+            ipcHandler.postDelayed(writeRunnable, PANEL_IPC_COALESCE_MS)
+        }
+    }
+
     private fun observeState() {
-        // Dynamically rebind audio observer when Battery Saver toggles so ContentObserver is truly dropped
         serviceScope.launch {
             preferences.settings
                 .map { it.batterySaverEnabled }
@@ -386,7 +416,6 @@ class FloatingVolumeService : Service() {
                 MotionEvent.ACTION_DOWN -> {
                     snapAnimator?.cancel()
                     mainHandler.removeCallbacks(idleDimRunnable)
-                    // Always gently wake to visible opacity while interacting so 0%-opacity buttons remain usable
                     val wakeAlpha = maxOf(currentSettings.idleOpacity, 0.85f)
                     if (currentSettings.batterySaverEnabled) {
                         v.alpha = wakeAlpha
@@ -561,7 +590,7 @@ class FloatingVolumeService : Service() {
     }
 
     private fun showPanel() {
-        if (isPanelVisible) return
+        if (isPanelVisible || isPanelAnimating) return
         mainHandler.removeCallbacks(idleDimRunnable)
         bubbleView?.animate()?.cancel()
         bubbleView?.alpha = maxOf(currentSettings.idleOpacity, 0.9f)
@@ -621,29 +650,28 @@ class FloatingVolumeService : Service() {
             card.alpha = 1f
             card.scaleX = 1f
             card.scaleY = 1f
+            isPanelAnimating = false
         } else {
+            isPanelAnimating = true
             backdrop.alpha = 0f
             card.alpha = 0f
-            card.scaleX = 0.89f
-            card.scaleY = 0.89f
-            card.translationY = dp(12).toFloat()
-            backdrop.animate().alpha(1f).setDuration(180L).start()
+            card.scaleX = 0.90f
+            card.scaleY = 0.90f
+            card.translationY = dp(10).toFloat()
+            backdrop.animate().alpha(1f).setDuration(170L).start()
             card.animate()
                 .alpha(1f)
                 .scaleX(1f)
                 .scaleY(1f)
                 .translationY(0f)
-                .setDuration(240L)
-                .setInterpolator(OvershootInterpolator(0.85f))
+                .withLayer()
+                .setDuration(220L)
+                .setInterpolator(OvershootInterpolator(0.8f))
+                .withEndAction { isPanelAnimating = false }
                 .start()
         }
     }
 
-    /**
-     * Applies translucent frosted-glass background styling, Android 12+ hardware blur-behind
-     * (gracefully skipping on older APIs or Battery Saver), and adaptive text/icon contrast
-     * so labels remain crisp over both dark and light wallpapers at every opacity level.
-     */
     private fun applyPanelBlurAndOpacity() {
         val backdrop = panelBackdrop ?: return
         val card = panelCard ?: return
@@ -653,7 +681,6 @@ class FloatingVolumeService : Service() {
             OverlaySettings.MAX_PANEL_OPACITY
         )
 
-        // Check real cross-window blur support (API 31+ & not disabled by Battery Saver or OEM)
         val supportsHardwareBlur = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
             !currentSettings.batterySaverEnabled &&
             runCatching { windowManager.isCrossWindowBlurEnabled }.getOrDefault(false)
@@ -671,11 +698,9 @@ class FloatingVolumeService : Service() {
             }
         }
 
-        // Subtle dark ambient scrim behind popup (slightly stronger when panel is very translucent so dark text/glass pops)
         val scrimAlpha = (28 + (1f - opacity) * 62f).roundToInt().coerceIn(24, 92)
         backdrop.setBackgroundColor(Color.argb(scrimAlpha, 12, 16, 36))
 
-        // Translucent frosted glass surface using gentle white-to-lavender sheen
         val effectiveFillAlpha = (opacity * 255f).roundToInt().coerceIn(48, 255)
         val topGlass = Color.argb(effectiveFillAlpha, 255, 255, 255)
         val bottomGlass = Color.argb(
@@ -696,7 +721,6 @@ class FloatingVolumeService : Service() {
         }
         card.elevation = if (currentSettings.batterySaverEnabled) dp(8).toFloat() else dp(18).toFloat()
 
-        // High-contrast readable text & frosted chips across all opacity levels (dark or light wallpaper!)
         val isVerySheer = opacity < 0.56f
         val primaryInk = if (isVerySheer) Color.parseColor("#FFFFFFFF") else Color.parseColor("#FF0F172A")
         val shadowColor = if (isVerySheer) Color.argb(145, 0, 0, 0) else Color.TRANSPARENT
@@ -733,12 +757,13 @@ class FloatingVolumeService : Service() {
     private fun hidePanel(immediate: Boolean = false) {
         val backdrop = panelBackdrop ?: return
         val card = panelCard
+        if (isPanelAnimating && !immediate) return
+
         isPanelVisible = false
         streamSeekBars.clear()
         streamPercentTexts.clear()
         streamLabelTexts.clear()
         streamMuteButtons.clear()
-        streamPercentPills.clear()
         panelTitleText = null
         panelCloseBtn = null
         quickDownBtn = null
@@ -749,22 +774,26 @@ class FloatingVolumeService : Service() {
         panelParams = null
 
         if (immediate || currentSettings.batterySaverEnabled) {
+            isPanelAnimating = false
             runCatching { windowManager.removeView(backdrop) }
             scheduleIdleDim()
             return
         }
 
+        isPanelAnimating = true
         card?.animate()
             ?.alpha(0f)
-            ?.scaleX(0.91f)
-            ?.scaleY(0.91f)
+            ?.scaleX(0.92f)
+            ?.scaleY(0.92f)
             ?.translationY(dp(8).toFloat())
+            ?.withLayer()
             ?.setDuration(140L)
             ?.start()
         backdrop.animate()
             .alpha(0f)
             .setDuration(150L)
             .withEndAction {
+                isPanelAnimating = false
                 runCatching { windowManager.removeView(backdrop) }
                 scheduleIdleDim()
             }
@@ -783,7 +812,6 @@ class FloatingVolumeService : Service() {
             isClickable = true
             isFocusable = true
 
-            // Header row: title + Mute chip + Close button
             val header = LinearLayout(context).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
@@ -810,7 +838,10 @@ class FloatingVolumeService : Service() {
                     gravity = Gravity.CENTER
                     setOnClickListener {
                         performHaptic(it)
-                        handleVolumeResult(volumeController.toggleMute(AudioStreamType.MEDIA))
+                        ipcHandler.post {
+                            val result = volumeController.toggleMute(AudioStreamType.MEDIA)
+                            mainHandler.post { handleVolumeResult(result) }
+                        }
                     }
                 }
                 masterMuteChip = muteChip
@@ -833,7 +864,6 @@ class FloatingVolumeService : Service() {
             }
             addView(header)
 
-            // Quick Volume Down / Up buttons
             val quickRow = LinearLayout(context).apply {
                 orientation = LinearLayout.HORIZONTAL
                 layoutParams = LinearLayout.LayoutParams(
@@ -843,11 +873,15 @@ class FloatingVolumeService : Service() {
 
                 val downBtn = buildQuickStepButton(R.drawable.ic_remove, R.string.overlay_cd_volume_down) {
                     performHaptic(it)
-                    handleVolumeResult(volumeController.adjustStreamVolume(AudioStreamType.MEDIA, -1))
+                    val media = currentStreams[AudioStreamType.MEDIA] ?: volumeController.readStream(AudioStreamType.MEDIA)
+                    enqueueStreamVolumeWrite(AudioStreamType.MEDIA, (media.current - 1).coerceAtLeast(media.min), immediate = true)
+                    updateOptimisticStream(AudioStreamType.MEDIA, (media.current - 1).coerceAtLeast(media.min))
                 }
                 val upBtn = buildQuickStepButton(R.drawable.ic_add, R.string.overlay_cd_volume_up) {
                     performHaptic(it)
-                    handleVolumeResult(volumeController.adjustStreamVolume(AudioStreamType.MEDIA, +1))
+                    val media = currentStreams[AudioStreamType.MEDIA] ?: volumeController.readStream(AudioStreamType.MEDIA)
+                    enqueueStreamVolumeWrite(AudioStreamType.MEDIA, (media.current + 1).coerceAtMost(media.max), immediate = true)
+                    updateOptimisticStream(AudioStreamType.MEDIA, (media.current + 1).coerceAtMost(media.max))
                 }
                 quickDownBtn = downBtn
                 quickUpBtn = upBtn
@@ -857,7 +891,6 @@ class FloatingVolumeService : Service() {
             }
             addView(quickRow)
 
-            // Four real audio stream sliders
             AudioStreamType.entries.forEachIndexed { index, stream ->
                 val row = buildStreamRow(stream, headingTypeface, monoTypeface)
                 if (index < AudioStreamType.entries.lastIndex) {
@@ -866,6 +899,16 @@ class FloatingVolumeService : Service() {
                 addView(row)
             }
         }
+    }
+
+    private fun updateOptimisticStream(stream: AudioStreamType, newLevel: Int) {
+        val prev = currentStreams[stream] ?: return
+        val clamped = newLevel.coerceIn(prev.min, prev.max)
+        currentStreams = currentStreams.toMutableMap().apply {
+            put(stream, prev.copy(current = clamped, isMuted = clamped <= prev.min))
+        }
+        updateBubbleVisual()
+        updatePanelViews()
     }
 
     private fun buildQuickStepButton(
@@ -922,7 +965,10 @@ class FloatingVolumeService : Service() {
                     scaleType = ImageView.ScaleType.FIT_CENTER
                     setOnClickListener {
                         performHaptic(it)
-                        handleVolumeResult(volumeController.toggleMute(stream))
+                        ipcHandler.post {
+                            val result = volumeController.toggleMute(stream)
+                            mainHandler.post { handleVolumeResult(result) }
+                        }
                     }
                 }
                 streamMuteButtons[stream] = streamMuteBtn
@@ -946,7 +992,6 @@ class FloatingVolumeService : Service() {
                     text = "0%"
                 }
                 streamPercentTexts[stream] = pct
-                streamPercentPills[stream] = pct
 
                 addView(streamMuteBtn)
                 addView(label)
@@ -968,23 +1013,27 @@ class FloatingVolumeService : Service() {
                         if (fromUser) {
                             val state = currentStreams[stream] ?: return
                             val target = state.min + progress
-                            val result = volumeController.setStreamVolume(stream, target)
-                            if (result is VolumeActionResult.DndRestricted) {
-                                handleVolumeResult(result)
-                            } else {
-                                val pct = ((progress.toFloat() / (state.max - state.min).coerceAtLeast(1)) * 100f).roundToInt()
-                                streamPercentTexts[stream]?.text = "$pct%"
-                            }
+                            val pct = ((progress.toFloat() / (state.max - state.min).coerceAtLeast(1)) * 100f).roundToInt()
+                            streamPercentTexts[stream]?.text = "$pct%"
+                            enqueueStreamVolumeWrite(stream, target, immediate = false)
                         }
                     }
 
                     override fun onStartTrackingTouch(bar: SeekBar?) {
                         activeDraggingStream = stream
+                        streamLastTouchMs[stream] = System.currentTimeMillis()
                     }
 
                     override fun onStopTrackingTouch(bar: SeekBar?) {
+                        val state = currentStreams[stream]
+                        val finalProgress = bar?.progress ?: 0
                         activeDraggingStream = null
-                        updatePanelViews()
+                        streamLastTouchMs[stream] = System.currentTimeMillis()
+                        if (state != null) {
+                            val target = state.min + finalProgress
+                            enqueueStreamVolumeWrite(stream, target, immediate = true)
+                            updateOptimisticStream(stream, target)
+                        }
                     }
                 })
             }
@@ -998,6 +1047,7 @@ class FloatingVolumeService : Service() {
     private fun updatePanelViews() {
         if (!isPanelVisible) return
         val isVerySheer = currentSettings.panelOpacity < 0.56f
+        val now = System.currentTimeMillis()
 
         val media = currentStreams[AudioStreamType.MEDIA]
         masterMuteChip?.let { chip ->
@@ -1019,20 +1069,31 @@ class FloatingVolumeService : Service() {
             val state = currentStreams[stream] ?: return@forEach
             val range = (state.max - state.min).coerceAtLeast(1)
             val bar = streamSeekBars[stream]
-            if (bar != null && activeDraggingStream != stream) {
-                bar.max = range
-                bar.progress = (state.current - state.min).coerceIn(0, range)
+            val recentlyTouched = (now - (streamLastTouchMs[stream] ?: 0L)) < ECHO_GRACE_MS
+
+            if (bar != null && activeDraggingStream != stream && !recentlyTouched) {
+                if (bar.max != range) bar.max = range
+                val desiredProgress = (state.current - state.min).coerceIn(0, range)
+                if (bar.progress != desiredProgress) {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N && !currentSettings.batterySaverEnabled) {
+                        bar.setProgress(desiredProgress, true)
+                    } else {
+                        bar.progress = desiredProgress
+                    }
+                }
             }
             val pctColor = if (state.isMuted) Color.parseColor("#FFDC2626") else Color.parseColor("#FF4338CA")
-            streamPercentTexts[stream]?.apply {
-                text = if (state.isMuted) "0%" else "${state.percent}%"
-                setTextColor(pctColor)
-                background = GradientDrawable().apply {
-                    cornerRadius = dp(9).toFloat()
-                    setColor(
-                        if (state.isMuted) Color.argb(225, 254, 242, 242)
-                        else Color.argb(if (isVerySheer) 215 else 235, 238, 242, 255)
-                    )
+            if (activeDraggingStream != stream && !recentlyTouched) {
+                streamPercentTexts[stream]?.apply {
+                    text = if (state.isMuted) "0%" else "${state.percent}%"
+                    setTextColor(pctColor)
+                    background = GradientDrawable().apply {
+                        cornerRadius = dp(9).toFloat()
+                        setColor(
+                            if (state.isMuted) Color.argb(225, 254, 242, 242)
+                            else Color.argb(if (isVerySheer) 215 else 235, 238, 242, 255)
+                        )
+                    }
                 }
             }
             val iconColor = when {
@@ -1084,6 +1145,8 @@ class FloatingVolumeService : Service() {
         private const val NOTIFICATION_ID = 4102
         private const val REQ_OPEN_APP = 101
         private const val REQ_STOP_SERVICE = 102
+        private const val PANEL_IPC_COALESCE_MS = 22L
+        private const val ECHO_GRACE_MS = 220L
 
         const val ACTION_START = "volume.foxxylabs.app.action.START_FLOATING"
         const val ACTION_STOP = "volume.foxxylabs.app.action.STOP_FLOATING"

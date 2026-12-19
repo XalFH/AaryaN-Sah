@@ -4,10 +4,14 @@ import android.content.Context
 import android.media.AudioManager
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeRight
 import androidx.test.core.app.ApplicationProvider
 import com.example.audio.VolumeActionResult
 import com.example.audio.VolumeController
@@ -221,10 +225,46 @@ class VolumeControllerRobolectricTest {
             }
         }
         composeRule.onNodeWithTag("animated_splash_screen").assertIsDisplayed()
-        composeRule.onNodeWithText("Volume Controller").assertIsDisplayed()
         composeRule.onNodeWithTag("splash_brand_footer").assertIsDisplayed()
+        composeRule.onNodeWithTag("splash_from_label").assertIsDisplayed()
+        composeRule.onNodeWithText("from").assertIsDisplayed()
+        composeRule.onNodeWithTag("splash_foxxy_logo").assertIsDisplayed()
+        composeRule.onNodeWithTag("splash_foxxy_labs_name").assertIsDisplayed()
+        composeRule.onNodeWithText("Foxxy Labs").assertIsDisplayed()
         composeRule.mainClock.advanceTimeBy(1200L)
         composeRule.waitForIdle()
         assertTrue(finished)
+    }
+
+    @Test
+    fun `smooth volume slider updates steps on drag and flushes final value`() {
+        val steps = mutableListOf<Int>()
+        val livePercents = mutableListOf<Int>()
+        var flushedValue: Int? = null
+
+        composeRule.setContent {
+            VolumeControllerTheme {
+                com.example.ui.components.SmoothIntVolumeSlider(
+                    current = 2,
+                    min = 0,
+                    max = 15,
+                    activeColorStart = androidx.compose.ui.graphics.Color(0xFF3949AB),
+                    onStepChange = { steps.add(it) },
+                    onLivePercentChange = { livePercents.add(it) },
+                    onStepFinished = { flushedValue = it },
+                    modifier = Modifier.testTag("test_smooth_slider")
+                )
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("test_smooth_slider").performTouchInput {
+            swipeRight()
+        }
+        composeRule.waitForIdle()
+
+        assertTrue("Expected live percentage callbacks during drag", livePercents.isNotEmpty())
+        assertTrue("Expected integer step updates during drag", steps.isNotEmpty())
+        assertTrue("Expected final flush callback on drag end", flushedValue != null)
+        assertTrue("Expected slider to move up from 2, got $flushedValue", (flushedValue ?: 0) > 2)
     }
 }

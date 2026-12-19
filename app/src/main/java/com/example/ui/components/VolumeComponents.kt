@@ -62,7 +62,9 @@ import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -718,6 +720,7 @@ fun VolumeMixerCard(
     streams: Map<AudioStreamType, StreamVolumeState>,
     reduceAnimations: Boolean,
     onVolumeChange: (AudioStreamType, Int) -> Unit,
+    onVolumeFinished: ((AudioStreamType, Int) -> Unit)? = null,
     onToggleMute: (AudioStreamType) -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -742,6 +745,7 @@ fun VolumeMixerCard(
                             state = state,
                             reduceAnimations = reduceAnimations,
                             onValueChange = { onVolumeChange(type, it) },
+                            onValueFinished = { onVolumeFinished?.invoke(type, it) },
                             onToggleMute = { onToggleMute(type) }
                         )
                         if (index < AudioStreamType.entries.lastIndex) {
@@ -763,9 +767,11 @@ private fun StreamSliderRow(
     state: StreamVolumeState,
     reduceAnimations: Boolean,
     onValueChange: (Int) -> Unit,
+    onValueFinished: (Int) -> Unit,
     onToggleMute: () -> Unit
 ) {
     val haptics = LocalHapticFeedback.current
+    var liveDragPercent by remember { mutableStateOf<Int?>(null) }
     val (baseIcon, activeTint, activeEndTint, activeBg) = when (state.type) {
         AudioStreamType.MEDIA -> StreamStyle(Icons.Rounded.MusicNote, StreamMediaTint, AccentIndigo, StreamMediaBg)
         AudioStreamType.RINGTONE -> StreamStyle(Icons.Rounded.Call, StreamRingTint, AccentViolet, StreamRingBg)
@@ -773,12 +779,15 @@ private fun StreamSliderRow(
         AudioStreamType.NOTIFICATION -> StreamStyle(Icons.Rounded.Notifications, StreamNotifTint, Color(0xFF0284C7), StreamNotifBg)
     }
 
+    val displayedPercent = liveDragPercent ?: if (state.isMuted) 0 else state.percent
+    val showMutedTint = state.isMuted && (liveDragPercent == null || liveDragPercent == 0)
+
     val iconBg by animateColorAsState(
-        targetValue = if (state.isMuted) StatusMuteRedBg else activeBg,
+        targetValue = if (showMutedTint) StatusMuteRedBg else activeBg,
         label = "stream_icon_bg"
     )
     val iconTint by animateColorAsState(
-        targetValue = if (state.isMuted) StatusMuteRed else activeTint,
+        targetValue = if (showMutedTint) StatusMuteRed else activeTint,
         label = "stream_icon_tint"
     )
     val streamLabel = stringResource(state.type.labelRes)
@@ -798,6 +807,7 @@ private fun StreamSliderRow(
                     if (!reduceAnimations) {
                         haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                     }
+                    liveDragPercent = null
                     onToggleMute()
                 },
                 modifier = Modifier.testTag("mute_stream_${state.type.name.lowercase()}")
@@ -809,7 +819,7 @@ private fun StreamSliderRow(
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
-                        imageVector = if (state.isMuted) Icons.AutoMirrored.Rounded.VolumeOff else baseIcon,
+                        imageVector = if (showMutedTint) Icons.AutoMirrored.Rounded.VolumeOff else baseIcon,
                         contentDescription = "$streamLabel ${stringResource(R.string.overlay_cd_mute_toggle)}",
                         tint = iconTint,
                         modifier = Modifier.size(20.dp)
@@ -840,15 +850,15 @@ private fun StreamSliderRow(
 
             Surface(
                 shape = RoundedCornerShape(10.dp),
-                color = if (state.isMuted) StatusMuteRedBg else activeBg
+                color = if (showMutedTint) StatusMuteRedBg else activeBg
             ) {
                 Text(
-                    text = if (state.isMuted) "0%" else "${state.percent}%",
+                    text = "$displayedPercent%",
                     style = MaterialTheme.typography.labelSmall.copy(
                         fontFamily = JetBrainsMono,
                         fontWeight = FontWeight.Bold
                     ),
-                    color = if (state.isMuted) StatusMuteRed else activeTint,
+                    color = if (showMutedTint) StatusMuteRed else activeTint,
                     modifier = Modifier
                         .padding(horizontal = 10.dp, vertical = 5.dp)
                         .testTag("percent_stream_${state.type.name.lowercase()}")
@@ -860,11 +870,16 @@ private fun StreamSliderRow(
             current = state.current,
             min = state.min,
             max = state.max,
-            activeColorStart = if (state.isMuted) StatusMuteRed.copy(alpha = 0.65f) else activeTint,
-            activeColorEnd = if (state.isMuted) StatusMuteRed else activeEndTint,
+            activeColorStart = if (showMutedTint) StatusMuteRed.copy(alpha = 0.65f) else activeTint,
+            activeColorEnd = if (showMutedTint) StatusMuteRed else activeEndTint,
             inactiveTrackColor = MaterialTheme.colorScheme.outline,
             reduceAnimations = reduceAnimations,
             onStepChange = onValueChange,
+            onLivePercentChange = { liveDragPercent = it },
+            onStepFinished = { finalStep ->
+                liveDragPercent = null
+                onValueFinished(finalStep)
+            },
             modifier = Modifier
                 .fillMaxWidth()
                 .semantics { contentDescription = streamLabel }

@@ -15,7 +15,10 @@ import com.example.data.OverlaySettings
 import com.example.data.StreamVolumeState
 import com.example.data.VolumePreferences
 import com.example.service.FloatingVolumeService
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -27,6 +30,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import java.util.concurrent.ConcurrentHashMap
 
 data class VolumeUiState(
     val streams: Map<AudioStreamType, StreamVolumeState> = emptyMap(),
@@ -49,6 +53,10 @@ data class UserMessage(
     val isActionableDnd: Boolean = false
 )
 
+/**
+ * Coordinates real AudioManager writes on a background conflated IPC worker so rapid slider
+ * drags never block the UI thread and trailing system broadcasts never fight user input.
+ */
 @OptIn(ExperimentalCoroutinesApi::class)
 class VolumeViewModel(application: Application) : AndroidViewModel(application) {
 
@@ -69,9 +77,39 @@ class VolumeViewModel(application: Application) : AndroidViewModel(application) 
     private val _messages = MutableSharedFlow<UserMessage>(extraBufferCapacity = 4)
     val messages: SharedFlow<UserMessage> = _messages.asSharedFlow()
 
+    // Per-stream optimistic IPC queue prevents main-thread Binder blocking & echo flicker
+    private data class PendingVolumeWrite(val stream: AudioStreamType, val value: Int, val immediate: Boolean)
+    private val pendingWriteChannel = Channel<PendingVolumeWrite>(capacity = Channel.CONFLATED)
+    private val lastUserWriteMs = ConcurrentHashMap<AudioStreamType, Long>()
+    private val optimisticTargets = ConcurrentHashMap<AudioStreamType, Int>()
+
     private var pendingAutoStartAfterPermission = false
 
     init {
+        // Dedicated background worker coalescing rapid drags without noticeable lag
+        viewModelScope.launch(Dispatchers.IO) {
+            for (first in pendingWriteChannel) {
+                var latest = first
+                if (!latest.immediate) {
+                    delay(IPC_COALESCE_MS)
+                    // Drain any newer write that arrived during the tiny coalescing window
+                    while (true) {
+                        val next = pendingWriteChannel.tryReceive().getOrNull() ?: break
+                        latest = next
+                    }
+                }
+                val result = volumeController.setStreamVolume(latest.stream, latest.value)
+                if (result is VolumeActionResult.DndRestricted) {
+                    _showDndBanner.value = true
+                    _messages.tryEmit(UserMessage(R.string.msg_dnd_blocked, isActionableDnd = true))
+                }
+                // Release optimistic override slightly after Binder write finishes
+                if (latest.immediate) {
+                    optimisticTargets.remove(latest.stream)
+                }
+            }
+        }
+
         val streamFlow = preferences.settings
             .map { it.batterySaverEnabled }
             .distinctUntilChanged()
@@ -87,8 +125,9 @@ class VolumeViewModel(application: Application) : AndroidViewModel(application) 
                 _permissionsState,
                 _showDndBanner
             ) { streams, settings, serviceRunning, perms, showDnd ->
+                val mergedStreams = mergeWithOptimisticTargets(streams)
                 VolumeUiState(
-                    streams = streams,
+                    streams = mergedStreams,
                     settings = settings,
                     canDrawOverlays = perms.canDrawOverlays,
                     hasDndAccess = perms.hasDndAccess,
@@ -98,6 +137,25 @@ class VolumeViewModel(application: Application) : AndroidViewModel(application) 
                 )
             }.collect { state ->
                 _uiState.value = state
+            }
+        }
+    }
+
+    private fun mergeWithOptimisticTargets(
+        systemStreams: Map<AudioStreamType, StreamVolumeState>
+    ): Map<AudioStreamType, StreamVolumeState> {
+        val now = System.currentTimeMillis()
+        return systemStreams.mapValues { (stream, state) ->
+            val writeTime = lastUserWriteMs[stream] ?: 0L
+            val target = optimisticTargets[stream]
+            if (target != null && (now - writeTime) < ECHO_GRACE_MS) {
+                state.copy(
+                    current = target.coerceIn(state.min, state.max),
+                    isMuted = target <= state.min
+                )
+            } else {
+                optimisticTargets.remove(stream)
+                state
             }
         }
     }
@@ -157,21 +215,47 @@ class VolumeViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
-    fun setStreamVolume(stream: AudioStreamType, value: Int) {
-        handleActionResult(volumeController.setStreamVolume(stream, value))
+    /**
+     * Immediate optimistic UI update + async background AudioManager write (zero main-thread lag).
+     */
+    fun setStreamVolume(stream: AudioStreamType, value: Int, flushImmediately: Boolean = false) {
+        val currentMap = _uiState.value.streams
+        val current = currentMap[stream] ?: return
+        val clamped = value.coerceIn(current.min, current.max)
+        lastUserWriteMs[stream] = System.currentTimeMillis()
+        optimisticTargets[stream] = clamped
+
+        _uiState.value = _uiState.value.copy(
+            streams = currentMap.toMutableMap().apply {
+                put(stream, current.copy(current = clamped, isMuted = clamped <= current.min))
+            }
+        )
+        pendingWriteChannel.trySend(PendingVolumeWrite(stream, clamped, immediate = flushImmediately))
     }
 
     fun stepMediaVolume(delta: Int) {
-        handleActionResult(volumeController.adjustStreamVolume(AudioStreamType.MEDIA, delta))
+        val current = _uiState.value.streams[AudioStreamType.MEDIA] ?: volumeController.readStream(AudioStreamType.MEDIA)
+        setStreamVolume(AudioStreamType.MEDIA, current.current + delta, flushImmediately = true)
     }
 
     fun toggleMute(stream: AudioStreamType) {
         val wasMuted = _uiState.value.streams[stream]?.isMuted == true
-        val result = volumeController.toggleMute(stream)
-        handleActionResult(result)
-        if (result is VolumeActionResult.Success && stream == AudioStreamType.MEDIA) {
-            _messages.tryEmit(
-                UserMessage(if (wasMuted) R.string.msg_unmuted_all else R.string.msg_muted_all)
+        lastUserWriteMs[stream] = System.currentTimeMillis()
+        optimisticTargets.remove(stream)
+        viewModelScope.launch(Dispatchers.IO) {
+            val result = volumeController.toggleMute(stream)
+            if (result is VolumeActionResult.DndRestricted) {
+                _showDndBanner.value = true
+                _messages.tryEmit(UserMessage(R.string.msg_dnd_blocked, isActionableDnd = true))
+            } else if (result is VolumeActionResult.Success && stream == AudioStreamType.MEDIA) {
+                _messages.tryEmit(
+                    UserMessage(if (wasMuted) R.string.msg_unmuted_all else R.string.msg_muted_all)
+                )
+            }
+            val latest = volumeController.readAllStreams()
+            _uiState.value = _uiState.value.copy(
+                streams = mergeWithOptimisticTargets(latest),
+                ringerMode = volumeController.getRingerMode()
             )
         }
     }
@@ -216,20 +300,13 @@ class VolumeViewModel(application: Application) : AndroidViewModel(application) 
         _showDndBanner.value = false
     }
 
-    private fun handleActionResult(result: VolumeActionResult) {
-        if (result is VolumeActionResult.DndRestricted) {
-            _showDndBanner.value = true
-            _messages.tryEmit(UserMessage(R.string.msg_dnd_blocked, isActionableDnd = true))
-        }
-        val latest = volumeController.readAllStreams()
-        _uiState.value = _uiState.value.copy(
-            streams = latest,
-            ringerMode = volumeController.getRingerMode()
-        )
-    }
-
     private data class PermissionSnapshot(
         val canDrawOverlays: Boolean,
         val hasDndAccess: Boolean
     )
+
+    companion object {
+        private const val IPC_COALESCE_MS = 24L
+        private const val ECHO_GRACE_MS = 220L
+    }
 }
