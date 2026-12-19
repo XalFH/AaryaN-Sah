@@ -12,21 +12,23 @@ import android.view.View
 import android.view.ViewOutlineProvider
 import androidx.core.content.ContextCompat
 import com.example.R
+import kotlin.math.roundToInt
 
 /**
  * Hardware-accelerated floating speaker medallion rendered over other apps.
- * Uses native circular elevation outlines instead of software shadow layers for silky
- * 60/120fps drag performance across Small (38dp), Medium (54dp), and Large (68dp) sizes.
+ * Centers the speaker icon mathematically at every size (32dp-80dp) and supports
+ * ultra-lightweight rendering in Battery Saver Mode.
  */
 class FloatingBubbleView(context: Context) : View(context) {
 
     private var volumeFraction: Float = 0.5f
     private var isMuted: Boolean = false
     private var isPressedState: Boolean = false
+    private var lowPowerMode: Boolean = false
 
     private val density = context.resources.displayMetrics.density
     private val borderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.parseColor("#FFE4E8F5")
+        color = Color.parseColor("#FFE2E8F5")
         style = Paint.Style.STROKE
         strokeWidth = 1f * density
     }
@@ -35,12 +37,12 @@ class FloatingBubbleView(context: Context) : View(context) {
         style = Paint.Style.FILL
     }
     private val trackPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.parseColor("#FFEAF0FA")
+        color = Color.parseColor("#FFEAEEF8")
         style = Paint.Style.STROKE
         strokeCap = Paint.Cap.ROUND
     }
     private val progressPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.parseColor("#FF2563EB")
+        color = Color.parseColor("#FF4F46E5")
         style = Paint.Style.STROKE
         strokeCap = Paint.Cap.ROUND
     }
@@ -58,10 +60,27 @@ class FloatingBubbleView(context: Context) : View(context) {
         elevation = 8f * density
         outlineProvider = object : ViewOutlineProvider() {
             override fun getOutline(view: View, outline: Outline) {
-                outline.setOval(0, 0, view.width, view.height)
+                val side = minOf(view.width, view.height)
+                val left = (view.width - side) / 2
+                val top = (view.height - side) / 2
+                outline.setOval(left, top, left + side, top + side)
             }
         }
         clipToOutline = true
+    }
+
+    fun setLowPowerMode(enabled: Boolean) {
+        if (lowPowerMode != enabled) {
+            lowPowerMode = enabled
+            elevation = if (enabled) 2f * density else 8f * density
+            lastGradientRadius = -1f
+            if (enabled) {
+                animate().cancel()
+                scaleX = 1f
+                scaleY = 1f
+            }
+            invalidate()
+        }
     }
 
     fun updateVolumeState(fraction: Float, muted: Boolean) {
@@ -76,13 +95,17 @@ class FloatingBubbleView(context: Context) : View(context) {
     }
 
     fun setBubblePressed(pressed: Boolean) {
-        if (isPressedState != pressed) {
-            isPressedState = pressed
+        if (isPressedState == pressed) return
+        isPressedState = pressed
+        if (lowPowerMode) {
+            scaleX = if (pressed) 0.94f else 1f
+            scaleY = if (pressed) 0.94f else 1f
+        } else {
             animate().cancel()
             animate()
-                .scaleX(if (pressed) 0.90f else 1f)
-                .scaleY(if (pressed) 0.90f else 1f)
-                .setDuration(100L)
+                .scaleX(if (pressed) 0.91f else 1f)
+                .scaleY(if (pressed) 0.91f else 1f)
+                .setDuration(95L)
                 .start()
         }
     }
@@ -100,12 +123,12 @@ class FloatingBubbleView(context: Context) : View(context) {
         val radius = minOf(width, height) / 2f
         if (radius <= 0f) return
 
-        // Scale ring stroke cleanly so extra-compact 38dp buttons stay crisp and airy
-        val ringStroke = (radius * 0.105f).coerceIn(2f * density, 3.6f * density)
+        // Proportionally scale ring stroke so even tiny 32dp buttons stay crisp and balanced
+        val ringStroke = (radius * 0.11f).coerceIn(1.8f * density, 3.8f * density)
         trackPaint.strokeWidth = ringStroke
         progressPaint.strokeWidth = ringStroke
 
-        // Pure white hardware-clipped circle surface
+        // Pure white circle medallion
         canvas.drawCircle(cx, cy, radius, bgPaint)
         canvas.drawCircle(cx, cy, radius - (borderPaint.strokeWidth / 2f), borderPaint)
 
@@ -117,18 +140,21 @@ class FloatingBubbleView(context: Context) : View(context) {
         if (isMuted) {
             progressPaint.shader = null
             progressPaint.color = Color.parseColor("#FFEF4444")
-            progressPaint.alpha = 85
+            progressPaint.alpha = 90
             canvas.drawArc(arcBounds, -90f, 360f, false, progressPaint)
             progressPaint.alpha = 255
         } else if (volumeFraction > 0.001f) {
-            if (lastGradientRadius != radius) {
+            if (lowPowerMode) {
+                progressPaint.shader = null
+                progressPaint.color = Color.parseColor("#FF4F46E5")
+            } else if (lastGradientRadius != radius) {
                 progressPaint.shader = SweepGradient(
                     cx,
                     cy,
                     intArrayOf(
                         Color.parseColor("#FF2563EB"),
                         Color.parseColor("#FF6366F1"),
-                        Color.parseColor("#FF7C3AED"),
+                        Color.parseColor("#FF8B5CF6"),
                         Color.parseColor("#FF2563EB")
                     ),
                     floatArrayOf(0f, 0.35f, 0.7f, 1f)
@@ -138,16 +164,17 @@ class FloatingBubbleView(context: Context) : View(context) {
             canvas.drawArc(arcBounds, -90f, 360f * volumeFraction, false, progressPaint)
         }
 
-        // Centered speaker icon scaled harmoniously with button size
+        // Perfectly centered speaker icon with proportional size across 32dp–80dp
         val icon = when {
             isMuted || volumeFraction <= 0.001f -> iconMuted
             volumeFraction < 0.45f -> iconLow
             else -> iconHigh
         } ?: return
 
-        val iconSize = (radius * 0.94f).toInt().coerceAtLeast((16f * density).toInt())
-        val left = (cx - iconSize / 2f).toInt()
-        val top = (cy - iconSize / 2f).toInt()
+        val iconSize = (radius * 0.90f).roundToInt().coerceAtLeast((14f * density).roundToInt())
+        val half = iconSize / 2f
+        val left = (cx - half).roundToInt()
+        val top = (cy - half).roundToInt()
         icon.setBounds(left, top, left + iconSize, top + iconSize)
         icon.draw(canvas)
     }

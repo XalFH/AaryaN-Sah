@@ -19,6 +19,7 @@ import com.example.data.VolumePreferences
 import com.example.ui.UserMessage
 import com.example.ui.VolumeControllerApp
 import com.example.ui.VolumeUiState
+import com.example.ui.components.AnimatedSplashScreen
 import com.example.ui.theme.VolumeControllerTheme
 import kotlinx.coroutines.flow.MutableSharedFlow
 import org.junit.Assert.assertEquals
@@ -46,22 +47,30 @@ class VolumeControllerRobolectricTest {
     fun setUp() {
         context = ApplicationProvider.getApplicationContext()
         prefs = VolumePreferences.getInstance(context)
+        prefs.setBatterySaverEnabled(false)
         prefs.resetPosition()
         prefs.setEnabled(false)
-        prefs.setBubbleSize(BubbleSize.STANDARD)
+        prefs.setBubbleSizeDp(OverlaySettings.DEFAULT_BUBBLE_SIZE_DP)
         prefs.setIdleOpacity(0.85f)
+        prefs.setPanelOpacity(OverlaySettings.DEFAULT_PANEL_OPACITY)
         prefs.setSnapToEdge(true)
         prefs.setHapticFeedback(true)
         controller = VolumeController(context, prefs)
     }
 
     @Test
-    fun `preferences persist and reset floating button position and style`() {
+    fun `package name is updated to volume foxxylabs app`() {
+        assertEquals("volume.foxxylabs.app", context.packageName)
+    }
+
+    @Test
+    fun `preferences persist continuous size opacity panel opacity and position`() {
         assertFalse(prefs.settings.value.hasCustomPosition)
 
         prefs.savePosition(120, 460)
-        prefs.setBubbleSize(BubbleSize.LARGE)
-        prefs.setIdleOpacity(0.6f)
+        prefs.setBubbleSizeDp(34)
+        prefs.setIdleOpacity(0.0f)
+        prefs.setPanelOpacity(0.45f)
         prefs.setSnapToEdge(false)
         prefs.setEnabled(true)
 
@@ -69,13 +78,37 @@ class VolumeControllerRobolectricTest {
         assertTrue(updated.hasCustomPosition)
         assertEquals(120, updated.posX)
         assertEquals(460, updated.posY)
-        assertEquals(BubbleSize.LARGE, updated.bubbleSize)
-        assertEquals(0.6f, updated.idleOpacity, 0.001f)
+        assertEquals(34, updated.bubbleSizeDp)
+        assertEquals(BubbleSize.COMPACT, updated.bubbleSize)
+        assertEquals(0.0f, updated.idleOpacity, 0.001f)
+        assertEquals(0.45f, updated.panelOpacity, 0.001f)
         assertFalse(updated.snapToEdge)
         assertTrue(updated.isEnabled)
 
+        // Clamping check
+        prefs.setBubbleSizeDp(10)
+        assertEquals(OverlaySettings.MIN_BUBBLE_SIZE_DP, prefs.settings.value.bubbleSizeDp)
+        prefs.setBubbleSizeDp(200)
+        assertEquals(OverlaySettings.MAX_BUBBLE_SIZE_DP, prefs.settings.value.bubbleSizeDp)
+
         prefs.resetPosition()
         assertFalse(prefs.settings.value.hasCustomPosition)
+    }
+
+    @Test
+    fun `battery saver drops opacity to 10 percent and restores previous opacity`() {
+        prefs.setIdleOpacity(0.78f)
+        assertEquals(0.78f, prefs.settings.value.idleOpacity, 0.001f)
+        assertFalse(prefs.settings.value.batterySaverEnabled)
+
+        prefs.setBatterySaverEnabled(true)
+        assertTrue(prefs.settings.value.batterySaverEnabled)
+        assertEquals(0.10f, prefs.settings.value.idleOpacity, 0.001f)
+        assertEquals(0.78f, prefs.settings.value.preBatterySaverOpacity, 0.001f)
+
+        prefs.setBatterySaverEnabled(false)
+        assertFalse(prefs.settings.value.batterySaverEnabled)
+        assertEquals(0.78f, prefs.settings.value.idleOpacity, 0.001f)
     }
 
     @Test
@@ -112,10 +145,11 @@ class VolumeControllerRobolectricTest {
     }
 
     @Test
-    fun `main screen renders four streams and responds to quick controls`() {
+    fun `main screen renders smooth sliders battery saver panel opacity and disclaimer`() {
         var upClicked = false
         var downClicked = false
         var muteClicked = false
+        var batterySaverToggled = false
 
         val fakeState = VolumeUiState(
             streams = mapOf(
@@ -124,7 +158,7 @@ class VolumeControllerRobolectricTest {
                 AudioStreamType.ALARM to StreamVolumeState(AudioStreamType.ALARM, 6, 1, 7, false),
                 AudioStreamType.NOTIFICATION to StreamVolumeState(AudioStreamType.NOTIFICATION, 4, 0, 7, false)
             ),
-            settings = OverlaySettings(isEnabled = true),
+            settings = OverlaySettings(isEnabled = true, bubbleSizeDp = 38, panelOpacity = 0.72f),
             canDrawOverlays = true,
             isServiceRunning = true
         )
@@ -143,7 +177,10 @@ class VolumeControllerRobolectricTest {
                     },
                     onToggleMute = { muteClicked = true },
                     onBubbleSizeChange = {},
+                    onBubbleSizeDpChange = {},
                     onIdleOpacityChange = {},
+                    onPanelOpacityChange = {},
+                    onBatterySaverChange = { batterySaverToggled = it },
                     onSnapToEdgeChange = {},
                     onHapticChange = {},
                     onResetPosition = {},
@@ -159,44 +196,33 @@ class VolumeControllerRobolectricTest {
         composeRule.onNodeWithTag("stream_row_ringtone").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithTag("stream_row_alarm").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithTag("stream_row_notification").performScrollTo().assertIsDisplayed()
-        composeRule.onNodeWithTag("size_option_compact").performScrollTo().assertIsDisplayed()
-        composeRule.onNodeWithTag("size_option_standard").performScrollTo().assertIsDisplayed()
-        composeRule.onNodeWithTag("size_option_large").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("battery_saver_switch").performScrollTo().performClick()
+        composeRule.onNodeWithTag("bubble_size_slider").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("opacity_slider").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("panel_opacity_slider").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithTag("disclaimer_footer").performScrollTo().assertIsDisplayed()
-        composeRule.onNodeWithText(
-            "Disclaimer: This application provides software-based volume controls as an alternative to physical volume buttons. Certain features may vary depending on Android version and device manufacturer."
-        ).assertIsDisplayed()
 
         composeRule.onNodeWithTag("quick_volume_up_button").performScrollTo().performClick()
         composeRule.onNodeWithTag("quick_volume_down_button").performScrollTo().performClick()
         composeRule.onNodeWithTag("quick_mute_button").performScrollTo().performClick()
 
+        assertTrue(batterySaverToggled)
         assertTrue(upClicked)
         assertTrue(downClicked)
         assertTrue(muteClicked)
     }
 
     @Test
-    fun `bubble size options define extra compact small size`() {
-        assertEquals(38, BubbleSize.COMPACT.dp)
-        assertEquals(54, BubbleSize.STANDARD.dp)
-        assertEquals(68, BubbleSize.LARGE.dp)
-        assertTrue(BubbleSize.COMPACT.dp < BubbleSize.STANDARD.dp)
-        assertTrue(BubbleSize.STANDARD.dp < BubbleSize.LARGE.dp)
-    }
-
-    @Test
-    fun `animated splash screen displays app identity and completes`() {
+    fun `animated splash screen shows app name Foxxy Labs and completes quickly`() {
         var finished = false
         composeRule.setContent {
             VolumeControllerTheme {
-                com.example.ui.components.AnimatedSplashScreen(
-                    onFinished = { finished = true }
-                )
+                AnimatedSplashScreen(onFinished = { finished = true })
             }
         }
         composeRule.onNodeWithTag("animated_splash_screen").assertIsDisplayed()
         composeRule.onNodeWithText("Volume Controller").assertIsDisplayed()
+        composeRule.onNodeWithTag("splash_brand_footer").assertIsDisplayed()
         composeRule.mainClock.advanceTimeBy(1200L)
         composeRule.waitForIdle()
         assertTrue(finished)

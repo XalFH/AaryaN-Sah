@@ -185,16 +185,27 @@ class VolumeController(
     }
 
     /**
-     * Emits immediately with current state and whenever physical volume buttons, ringer switch,
-     * or another app alters any Android audio stream.
+     * Emits immediately with current state and whenever physical volume buttons or ringer switch
+     * alter an Android audio stream.
+     * When [lowPowerMode] is true (Battery Saver), skips the broad Settings.System ContentObserver
+     * that wakes on unrelated OS setting changes, relying purely on targeted audio broadcasts.
      */
-    fun observeVolumeChanges(): Flow<Map<AudioStreamType, StreamVolumeState>> = callbackFlow {
-        trySend(readAllStreams())
+    fun observeVolumeChanges(lowPowerMode: Boolean = false): Flow<Map<AudioStreamType, StreamVolumeState>> = callbackFlow {
+        var lastSnapshot = readAllStreams()
+        trySend(lastSnapshot)
+
+        fun emitIfChanged() {
+            val next = readAllStreams()
+            if (next != lastSnapshot) {
+                lastSnapshot = next
+                trySend(next)
+            }
+        }
 
         val handler = Handler(Looper.getMainLooper())
         val receiver = object : BroadcastReceiver() {
             override fun onReceive(context: Context?, intent: Intent?) {
-                trySend(readAllStreams())
+                emitIfChanged()
             }
         }
         val filter = IntentFilter().apply {
@@ -209,20 +220,27 @@ class VolumeController(
             ContextCompat.RECEIVER_NOT_EXPORTED
         )
 
-        val contentObserver = object : ContentObserver(handler) {
-            override fun onChange(selfChange: Boolean) {
-                trySend(readAllStreams())
+        val contentObserver = if (!lowPowerMode) {
+            object : ContentObserver(handler) {
+                override fun onChange(selfChange: Boolean) {
+                    emitIfChanged()
+                }
+            }.also { observer ->
+                appContext.contentResolver.registerContentObserver(
+                    Settings.System.CONTENT_URI,
+                    true,
+                    observer
+                )
             }
+        } else {
+            null
         }
-        appContext.contentResolver.registerContentObserver(
-            Settings.System.CONTENT_URI,
-            true,
-            contentObserver
-        )
 
         awaitClose {
             runCatching { appContext.unregisterReceiver(receiver) }
-            runCatching { appContext.contentResolver.unregisterContentObserver(contentObserver) }
+            if (contentObserver != null) {
+                runCatching { appContext.contentResolver.unregisterContentObserver(contentObserver) }
+            }
         }
     }
 

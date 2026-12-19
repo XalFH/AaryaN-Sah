@@ -15,6 +15,7 @@ import com.example.data.OverlaySettings
 import com.example.data.StreamVolumeState
 import com.example.data.VolumePreferences
 import com.example.service.FloatingVolumeService
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -22,6 +23,9 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
 data class VolumeUiState(
@@ -45,6 +49,7 @@ data class UserMessage(
     val isActionableDnd: Boolean = false
 )
 
+@OptIn(ExperimentalCoroutinesApi::class)
 class VolumeViewModel(application: Application) : AndroidViewModel(application) {
 
     private val appContext = application.applicationContext
@@ -67,9 +72,16 @@ class VolumeViewModel(application: Application) : AndroidViewModel(application) 
     private var pendingAutoStartAfterPermission = false
 
     init {
+        val streamFlow = preferences.settings
+            .map { it.batterySaverEnabled }
+            .distinctUntilChanged()
+            .flatMapLatest { lowPower ->
+                volumeController.observeVolumeChanges(lowPowerMode = lowPower)
+            }
+
         viewModelScope.launch {
             combine(
-                volumeController.observeVolumeChanges(),
+                streamFlow,
                 preferences.settings,
                 FloatingVolumeService.isRunning,
                 _permissionsState,
@@ -168,8 +180,23 @@ class VolumeViewModel(application: Application) : AndroidViewModel(application) 
         preferences.setBubbleSize(size)
     }
 
+    fun setBubbleSizeDp(sizeDp: Int) {
+        preferences.setBubbleSizeDp(sizeDp)
+    }
+
     fun setIdleOpacity(opacity: Float) {
         preferences.setIdleOpacity(opacity)
+    }
+
+    fun setPanelOpacity(opacity: Float) {
+        preferences.setPanelOpacity(opacity)
+    }
+
+    fun setBatterySaverEnabled(enabled: Boolean) {
+        preferences.setBatterySaverEnabled(enabled)
+        _messages.tryEmit(
+            UserMessage(if (enabled) R.string.msg_battery_saver_on else R.string.msg_battery_saver_off)
+        )
     }
 
     fun setSnapToEdge(enabled: Boolean) {

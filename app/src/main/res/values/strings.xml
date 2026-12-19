@@ -62,9 +62,19 @@
     <string name="size_standard_hint">Balanced</string>
     <string name="size_large_hint">Easy Tap</string>
     <string name="splash_subtitle">Smart floating audio control</string>
+    <string name="brand_foxxy_labs">Foxxy Labs</string>
     <string name="disclaimer_text">Disclaimer: This application provides software-based volume controls as an alternative to physical volume buttons. Certain features may vary depending on Android version and device manufacturer.</string>
 
-    <string name="setting_opacity">Idle Opacity</string>
+    <string name="setting_opacity">Button Opacity</string>
+    <string name="setting_opacity_zero_hint">Hidden while idle — tap the area to wake</string>
+    <string name="setting_panel_opacity">Panel Opacity</string>
+    <string name="setting_panel_opacity_desc">Adjust glass transparency of the popup volume panel</string>
+    <string name="setting_battery_saver">Battery Saver Mode</string>
+    <string name="setting_battery_saver_desc">Sets button opacity to 10%, pauses extra animations, and reduces background updates</string>
+    <string name="setting_battery_saver_active_badge">Eco Active</string>
+    <string name="notif_text_battery_saver">Battery Saver active — floating button at 10% opacity</string>
+    <string name="msg_battery_saver_on">Battery Saver enabled — opacity set to 10%</string>
+    <string name="msg_battery_saver_off">Battery Saver disabled — previous opacity restored</string>
     <string name="setting_snap_edge">Snap to screen edge</string>
     <string name="setting_snap_edge_desc">Smoothly tuck the button along the nearest side</string>
     <string name="setting_haptics">Haptic feedback</string>

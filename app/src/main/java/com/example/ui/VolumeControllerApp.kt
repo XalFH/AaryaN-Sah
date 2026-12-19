@@ -55,7 +55,10 @@ fun VolumeControllerApp(
     onStepMediaVolume: (Int) -> Unit,
     onToggleMute: (AudioStreamType) -> Unit,
     onBubbleSizeChange: (BubbleSize) -> Unit,
+    onBubbleSizeDpChange: (Int) -> Unit,
     onIdleOpacityChange: (Float) -> Unit,
+    onPanelOpacityChange: (Float) -> Unit,
+    onBatterySaverChange: (Boolean) -> Unit,
     onSnapToEdgeChange: (Boolean) -> Unit,
     onHapticChange: (Boolean) -> Unit,
     onResetPosition: () -> Unit,
@@ -140,10 +143,11 @@ fun VolumeControllerApp(
                             HeroFloatingControlCard(
                                 isFloatingActive = state.isFloatingActive,
                                 canDrawOverlays = state.canDrawOverlays,
-                                bubbleSize = state.settings.bubbleSize,
+                                bubbleSizeDp = state.settings.bubbleSizeDp,
                                 mediaFraction = media?.fraction ?: 0.5f,
                                 isMediaMuted = media?.isMuted ?: false,
                                 idleOpacity = state.settings.idleOpacity,
+                                batterySaverEnabled = state.settings.batterySaverEnabled,
                                 onToggleFloating = onToggleFloating,
                                 onRequestOverlayPermission = onRequestOverlayPermission,
                                 onPreviewTapMute = { onToggleMute(AudioStreamType.MEDIA) }
@@ -151,6 +155,7 @@ fun VolumeControllerApp(
                             QuickControlsBar(
                                 isMuted = media?.isMuted ?: false,
                                 mediaPercent = media?.percent ?: 0,
+                                reduceAnimations = state.settings.batterySaverEnabled,
                                 onVolumeDown = { onStepMediaVolume(-1) },
                                 onToggleMute = { onToggleMute(AudioStreamType.MEDIA) },
                                 onVolumeUp = { onStepMediaVolume(+1) }
@@ -158,7 +163,10 @@ fun VolumeControllerApp(
                             ButtonCustomizationCard(
                                 settings = state.settings,
                                 onBubbleSizeChange = onBubbleSizeChange,
+                                onBubbleSizeDpChange = onBubbleSizeDpChange,
                                 onIdleOpacityChange = onIdleOpacityChange,
+                                onPanelOpacityChange = onPanelOpacityChange,
+                                onBatterySaverChange = onBatterySaverChange,
                                 onSnapToEdgeChange = onSnapToEdgeChange,
                                 onHapticChange = onHapticChange,
                                 onResetPosition = onResetPosition
@@ -170,6 +178,7 @@ fun VolumeControllerApp(
                         ) {
                             VolumeMixerCard(
                                 streams = state.streams,
+                                reduceAnimations = state.settings.batterySaverEnabled,
                                 onVolumeChange = onVolumeChange,
                                 onToggleMute = onToggleMute
                             )
@@ -180,10 +189,11 @@ fun VolumeControllerApp(
                     HeroFloatingControlCard(
                         isFloatingActive = state.isFloatingActive,
                         canDrawOverlays = state.canDrawOverlays,
-                        bubbleSize = state.settings.bubbleSize,
+                        bubbleSizeDp = state.settings.bubbleSizeDp,
                         mediaFraction = media?.fraction ?: 0.5f,
                         isMediaMuted = media?.isMuted ?: false,
                         idleOpacity = state.settings.idleOpacity,
+                        batterySaverEnabled = state.settings.batterySaverEnabled,
                         onToggleFloating = onToggleFloating,
                         onRequestOverlayPermission = onRequestOverlayPermission,
                         onPreviewTapMute = { onToggleMute(AudioStreamType.MEDIA) }
@@ -192,6 +202,7 @@ fun VolumeControllerApp(
                     QuickControlsBar(
                         isMuted = media?.isMuted ?: false,
                         mediaPercent = media?.percent ?: 0,
+                        reduceAnimations = state.settings.batterySaverEnabled,
                         onVolumeDown = { onStepMediaVolume(-1) },
                         onToggleMute = { onToggleMute(AudioStreamType.MEDIA) },
                         onVolumeUp = { onStepMediaVolume(+1) }
@@ -199,6 +210,7 @@ fun VolumeControllerApp(
 
                     VolumeMixerCard(
                         streams = state.streams,
+                        reduceAnimations = state.settings.batterySaverEnabled,
                         onVolumeChange = onVolumeChange,
                         onToggleMute = onToggleMute
                     )
@@ -206,7 +218,10 @@ fun VolumeControllerApp(
                     ButtonCustomizationCard(
                         settings = state.settings,
                         onBubbleSizeChange = onBubbleSizeChange,
+                        onBubbleSizeDpChange = onBubbleSizeDpChange,
                         onIdleOpacityChange = onIdleOpacityChange,
+                        onPanelOpacityChange = onPanelOpacityChange,
+                        onBatterySaverChange = onBatterySaverChange,
                         onSnapToEdgeChange = onSnapToEdgeChange,
                         onHapticChange = onHapticChange,
                         onResetPosition = onResetPosition
